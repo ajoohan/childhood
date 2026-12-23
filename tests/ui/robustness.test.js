@@ -68,7 +68,7 @@ async function fakeSpeech(p) {
     window.webkitSpeechRecognition = FakeSR;
     window.SpeechRecognition = FakeSR;
     window.__spoken = [];
-    const synth = { speak: (u) => window.__spoken.push(u.text), cancel: () => {}, speaking: false, getVoices: () => [] };
+    const synth = { speak: (u) => u.text.trim() && window.__spoken.push(u.text), cancel: () => {}, speaking: false, getVoices: () => [] };
     Object.defineProperty(window, "speechSynthesis", { value: synth, configurable: true });
     window.__say = (t) => window.__sr.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: t }], { isFinal: true })] });
   });
@@ -141,6 +141,12 @@ test("말하기: 녹음 중에 글자 모드로 바꾸면 마이크가 꺼진다
       stop() { this.state = "inactive"; setTimeout(() => this.onstop && this.onstop(), 0); }
     };
   }, seed());
+  // 서버 받아쓰기가 켜진 경우(꺼져 있으면 녹음을 시작하지 않는다)
+  await page.route("**/api/activities", async (r) => {
+    const res = await r.fetch();
+    const j = await res.json();
+    await r.fulfill({ response: res, json: { ...j, features: { ...j.features, stt: true } } });
+  });
   await page.goto(BASE + "/", { waitUntil: "networkidle" });
   const start = await page.$(".splash-primary");
   if (start) await start.click();

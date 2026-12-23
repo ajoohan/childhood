@@ -68,6 +68,8 @@ revoke all on table public.account_state from public, anon, authenticated;
 -- 쓰기는 save_account_state 함수로만 한다(직접 쓰면 rev·updated_at을 마음대로 정해 다른 기기의 충돌 확인을 속일 수 있었다).
 grant select, delete on table public.account_state to authenticated;
 
+-- 충돌은 'PT409'(PostgREST가 HTTP 409로 바꿔 준다)로 알린다. '40001'(직렬화 실패)을 쓰면 PostgREST가 잠깐의 문제로 보고
+-- 끝없이 다시 시도해서, 응답이 오지 않고 DB 연결을 모두 차지한다. 바꾸지 않는다.
 -- 저장: 내가 마지막으로 본 rev(처음이면 0)와 서버 rev가 같을 때만 쓴다. 다르면 다른 기기가 먼저 저장한 것이다.
 create or replace function public.save_account_state(expected_rev integer, new_data jsonb)
 returns integer
@@ -87,19 +89,19 @@ begin
 
   if not found then
     if expected_rev <> 0 then
-      raise exception 'conflict' using errcode = '40001';
+      raise exception 'conflict' using errcode = 'PT409';
     end if;
     begin
       insert into public.account_state (parent_id, rev, data) values (uid, 1, new_data);
     exception when unique_violation then
       -- 두 기기가 동시에 처음 저장했다: 늦은 쪽은 충돌로 알린다
-      raise exception 'conflict' using errcode = '40001';
+      raise exception 'conflict' using errcode = 'PT409';
     end;
     return 1;
   end if;
 
   if cur <> expected_rev then
-    raise exception 'conflict' using errcode = '40001';
+    raise exception 'conflict' using errcode = 'PT409';
   end if;
 
   update public.account_state

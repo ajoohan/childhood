@@ -695,7 +695,10 @@ app.post(
       if (!res.writableEnded) upstream.abort();
     });
 
-    const category = await classifySafety(prompt, { failClosed: true, signal: upstream.signal });
+    const [category, usage] = await Promise.all([
+      classifySafety(prompt, { failClosed: true, signal: upstream.signal }),
+      countForAccount(req, upstream.signal),
+    ]);
     if (upstream.signal.aborted) return;
     if (category === "unavailable")
       return res
@@ -703,6 +706,8 @@ app.post(
         .json({ error: "지금은 그림을 확인하기 어려워. 조금 뒤에 다시 해 볼까?" });
     if (category !== "safe")
       return res.json({ safety: category, error: "그건 그릴 수 없어. 다른 걸 그려 볼까? ✨" });
+    if (usage?.allowed === false)
+      return res.status(429).json({ error: `오늘은 이야기를 ${usage.limit}번이나 나눴대! 그림은 내일 또 그려 보자 😊` });
 
     try {
       const safePrompt =

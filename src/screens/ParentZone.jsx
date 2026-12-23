@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { SAFETY_LABEL, INTERESTS, AVATARS } from "../lib/data.js";
 import { MISSION_EMOJIS } from "../lib/missions.js";
+import { iGa } from "../lib/josa.js";
 import { userMsgCount, lastTime, fmtTime } from "../lib/store.js";
 import { computeAge, ageModeForProfile, MODE_LABEL, CHILD_MIN } from "../lib/age.js";
 
@@ -96,10 +97,9 @@ export default function ParentZone({
     setProfSaved("프로필을 저장했어요.");
   }
 
-  const total = Object.values(histories).reduce(
-    (n, h) => n + h.filter((m) => m.role === "user").length,
-    0
-  );
+  // 대화 기록은 활동마다 최근 것만 남으므로 전체 수는 따로 세어 둔 값을 쓴다(없던 때의 기록은 남은 것으로 센다).
+  const stored = Object.values(histories).reduce((n, h) => n + userMsgCount(h), 0);
+  const total = Math.max(rewards?.msgsTotal || 0, stored, usedToday);
   const rows = activities
     .map((a) => ({
       a,
@@ -351,7 +351,7 @@ export default function ParentZone({
                   <span className="notice-emoji">{n.emoji || "🎯"}</span>
                   <div className="notice-body">
                     <b>
-                      {n.kidName || "아이"}가 '{n.title}' 미션을 완료했어요!
+                      {iGa(n.kidName || "아이")} '{n.title}' 미션을 완료했어요!
                     </b>
                     <small>
                       +{n.reward}⭐ · {fmtTime(n.t)}
@@ -407,6 +407,7 @@ export default function ParentZone({
           <p className="usage-summary">
             오늘 <b>{usedToday}</b>번 · 전체 <b>{total}</b>번 대화했어요.
           </p>
+          {rows.length > 0 && <p className="guard-hint">활동별 횟수는 이 기기에 남아 있는 최근 대화만 세요.</p>}
           {rows.length === 0 ? (
             <p className="guard-hint">아직 활동 기록이 없어요.</p>
           ) : (

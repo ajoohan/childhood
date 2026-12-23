@@ -4992,3 +4992,16 @@ input, textarea { word-break: normal; }
 .ob-account { display: block; margin: 18px auto 0; min-height: 44px; }
 /* 계정 카드의 버튼 줄: 좁은 휴대폰에서 버튼이 카드 밖으로 나가지 않게 줄을 바꾼다 */
 .acct-card .set-pin-actions { flex-wrap: wrap; }
+
+/* ── 작은 화면·가로 화면에서 잘리지 않게 (2026-12-23 검토) ── */
+.dialog-open .screens { z-index: 4; } /* 팝업이 탭바(3)에 가리지 않게 */
+.kids-home.fx > .sheet-backdrop { position: fixed; z-index: 70; }
+.modal-backdrop > [role="dialog"], .sheet { max-height: 100%; overflow-x: hidden; overflow-y: auto; }
+.journal-pad { flex-shrink: 0; }
+.missions > * { flex-shrink: 0; }
+/* 음성 화면: 글이 있으면 로봇을 줄이고, 그래도 길면 가운데만 스크롤한다. 위아래 여백으로 가운데 맞춤(잘리지 않는 방식). */
+.voice-stage { justify-content: flex-start; overflow-x: hidden; overflow-y: auto; }
+.voice-stage > * { flex-shrink: 0; }
+.voice-stage::before, .voice-stage::after { content: ""; margin: auto; }
+.voice-robot { width: min(190px, 26vh); }
+.voice-stage.has-text .voice-robot { width: min(120px, 15vh); }

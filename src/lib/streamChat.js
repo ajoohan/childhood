@@ -25,7 +25,7 @@ let identify = null;
 export function setChatIdentity(fn) {
   identify = fn;
 }
-async function identity() {
+export async function identity() {
   if (!identify) return null;
   try {
     // 계정 도구를 불러오느라 아이의 대화가 늦어지지 않게 한다. 늦으면 이번 것은 기기에서만 센다.

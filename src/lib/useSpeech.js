@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 export function useSpeech({
   lang = "ko-KR",
   onResult,
+  onError, // 마이크가 막혔거나 인식 서버에 닿지 못할 때: "blocked" | "network"
   interim = true,
   continuous = false,
 } = {}) {
@@ -16,6 +17,9 @@ export function useSpeech({
   // onResult는 렌더마다 새로 생기므로 ref로 잡아 인식기 재생성을 막는다.
   const cbRef = useRef(onResult);
   cbRef.current = onResult;
+  const errRef = useRef(onError);
+  errRef.current = onError;
+  const dropRef = useRef(false); // 취소한 듣기의 늦은 결과는 버린다
 
   useEffect(() => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -28,6 +32,7 @@ export function useSpeech({
     rec.maxAlternatives = 1;
 
     rec.onresult = (e) => {
+      if (dropRef.current) return;
       let finalText = "";
       let live = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -45,9 +50,13 @@ export function useSpeech({
       setListening(false);
       setInterimText("");
     };
-    rec.onerror = () => {
+    rec.onerror = (e) => {
       setListening(false);
       setInterimText("");
+      if (dropRef.current) return;
+      const kind = e?.error;
+      if (kind === "not-allowed" || kind === "service-not-allowed" || kind === "audio-capture") errRef.current?.("blocked");
+      else if (kind === "network") errRef.current?.("network");
     };
     recRef.current = rec;
     return () => {
@@ -61,6 +70,7 @@ export function useSpeech({
     const rec = recRef.current;
     if (!rec || listening) return;
     setInterimText("");
+    dropRef.current = false;
     try {
       rec.start();
       setListening(true);
@@ -76,10 +86,21 @@ export function useSpeech({
     } catch {}
     setListening(false);
   }
+  // 듣던 것을 버린다. stop()은 말하다 만 것까지 결과로 보낸다.
+  function cancel() {
+    const rec = recRef.current;
+    if (!rec) return;
+    dropRef.current = true;
+    try {
+      rec.abort();
+    } catch {}
+    setListening(false);
+    setInterimText("");
+  }
   function toggle() {
     if (listening) stop();
     else start();
   }
 
-  return { supported, listening, interim: interimText, toggle, start, stop };
+  return { supported, listening, interim: interimText, toggle, start, stop, cancel };
 }

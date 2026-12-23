@@ -7,11 +7,14 @@ import { useEffect, useRef } from "react";
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+let opened = 0; // 열려 있는 팝업 수
+
 export default function Dialog({
   onClose,
   label,
   backdropClass = "modal-backdrop",
   className = "modal",
+  effect = null, // 팝업 뒤에서 움직이는 장식(폭죽)
   children,
 }) {
   const ref = useRef(null);
@@ -20,6 +23,9 @@ export default function Dialog({
 
   useEffect(() => {
     const prev = document.activeElement;
+    // 팝업이 열린 동안 화면 영역을 탭바 위로 올린다(index.css의 .dialog-open). 작은 화면에서 탭바가 팝업 버튼을 가렸다.
+    opened += 1;
+    document.body.classList.add("dialog-open");
     const node = ref.current;
     // 안쪽 입력칸이 이미 포커스를 가졌으면(autoFocus) 그대로 둔다.
     if (node && !node.contains(document.activeElement)) node.focus();
@@ -49,6 +55,8 @@ export default function Dialog({
     document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("keydown", onKey, true);
+      opened -= 1;
+      if (!opened) document.body.classList.remove("dialog-open");
       try {
         prev && prev.focus && document.contains(prev) && prev.focus();
       } catch {}
@@ -57,6 +65,7 @@ export default function Dialog({
 
   return (
     <div className={backdropClass} onClick={onClose}>
+      {effect}
       <div
         ref={ref}
         role="dialog"

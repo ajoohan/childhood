@@ -188,9 +188,7 @@ export default function DecorRoom({
 
       {/* 테마 완성 기념 사진 */}
       {celebrate && (
-        <div className="modal-backdrop" onClick={() => setCelebrate(null)}>
-          <Confetti count={90} />
-          <div className="celebrate" role="dialog" aria-modal="true" aria-label="꾸미기 완성" onClick={(e) => e.stopPropagation()}>
+        <Dialog onClose={() => setCelebrate(null)} label="꾸미기 완성" className="celebrate" effect={<Confetti count={90} />}>
             <div className="celebrate-frame">
               <div
                 className="celebrate-scene"
@@ -215,8 +213,7 @@ export default function DecorRoom({
             <button className="mm-yes wide" onClick={() => setCelebrate(null)}>
               좋아!
             </button>
-          </div>
-        </div>
+        </Dialog>
       )}
     </section>
   );

@@ -9,7 +9,6 @@ import {
   onAuthChange,
   hasConsented,
   recordConsents,
-  saveAccountState,
   sendLoginCode,
   signOut,
   verifyLoginCode,
@@ -17,7 +16,7 @@ import {
 import { CONSENTS } from "../lib/consentText.js";
 import { applySnapshot, buildSnapshot, isSnapshot, sameSnapshot } from "../lib/snapshot.js";
 import { fmtTime, replaceStore } from "../lib/store.js";
-import { clearSync, readSync, writeSync } from "../lib/accountSync.js";
+import { clearSync, readSync, saveTracked, writeSync } from "../lib/accountSync.js";
 
 // 부모 화면의 "부모 계정" 카드. 계정은 선택이다 — 로그인하지 않아도 앱은 지금처럼 이 기기에서 그대로 쓴다.
 // 계정에는 아이 프로필·별·콜렉션만 올린다(대화 기록·안전 알림·PIN은 올리지 않는다, lib/snapshot.js).
@@ -240,15 +239,30 @@ export default function AccountPanel({ buildStore, onStart }) {
   // 이 기기의 기록을 계정에 저장한다. force: 다른 기기의 더 최근 기록을 덮어쓴다.
   const save = (force = false) =>
     wrap(async () => {
-      let rev = remote ? remote.rev : 0;
+      let target = remote; // 이 저장이 바꿔 버릴 계정의 기록
       if (force) {
-        const latest = await loadAccountState();
-        rev = latest ? latest.rev : 0;
+        target = await loadAccountState();
+        if (!alive.current) return;
+        setRemote(target);
       }
       const snap = buildSnapshot(buildStore());
+      // 계정에만 있는 아이가 사라지거나, 이 기기에서 처음 저장하면서 다른 기록을 바꾸는 것이면 먼저 묻는다.
+      if (target && isSnapshot(target.data) && !sameSnapshot(snap, target.data)) {
+        const gone = Object.entries(target.data.kids)
+          .filter(([id]) => !snap.kids[id])
+          .map(([, k]) => String(k?.profile?.name || "이름 없는 아이"));
+        if (gone.length || (!force && !readSync(session.user.id))) {
+          const ok = window.confirm(
+            `계정에 저장된 기록(${fmtTime(target.updatedAt)})이 이 기기의 기록으로 바뀌어요.\n` +
+              (gone.length ? `이 기기에 없는 아이(${gone.join(", ")})의 별·콜렉션은 계정에서 사라져요.\n` : "") +
+              "계정의 기록을 쓰려면 취소하고 \"계정에서 불러오기\"를 눌러 주세요. 바꿀까요?"
+          );
+          if (!ok) return;
+        }
+      }
       let nextRev;
       try {
-        nextRev = await saveAccountState(rev, snap);
+        nextRev = await saveTracked(session.user.id, target ? target.rev : 0, snap);
       } catch (e) {
         if (e instanceof ConflictError) {
           // 화면의 "계정에 저장된 기록"을 지금 계정에 있는 것으로 바꿔 둔다. 그래야 부모가 무엇을 불러오거나
@@ -258,7 +272,6 @@ export default function AccountPanel({ buildStore, onStart }) {
         }
         throw e;
       }
-      writeSync(session.user.id, nextRev, snap);
       setRemote({ rev: nextRev, data: snap, updatedAt: new Date().toISOString() });
       setConflict(false);
       setMsg("계정에 저장했어요.");
@@ -343,6 +356,9 @@ export default function AccountPanel({ buildStore, onStart }) {
     }
   }
   const autoOn = !onStart && phase === "in" && !conflict && !!readSync(session?.user?.id);
+  // 하루 횟수는 서버가 계정에 저장된 값으로도 지킨다. 저장하지 않은 기기에서 바꾸면 화면의 값과 달라 보인다.
+  const limitDiffers =
+    !onStart && !autoOn && !!remote && (remote.data?.settings?.limitPerDay || 0) !== (buildStore().settings?.limitPerDay || 0);
   const kidCount = remote && isSnapshot(remote.data) ? Object.keys(remote.data.kids).length : 0;
 
   return (
@@ -463,6 +479,12 @@ export default function AccountPanel({ buildStore, onStart }) {
           {autoOn && <p className="guard-hint">✓ 바뀐 기록은 부모 화면을 나간 뒤 자동으로 저장돼요.</p>}
           {dirty && !autoOn && (
             <p className="guard-hint acct-dirty">이 기기에 계정에 저장하지 않은 변경이 있어요.</p>
+          )}
+          {limitDiffers && (
+            <p className="guard-hint">
+              하루 대화 제한이 계정({remote.data?.settings?.limitPerDay ? `${remote.data.settings.limitPerDay}번` : "제한 없음"})과
+              이 기기에서 달라요. 계정에 저장해야 바꾼 횟수가 적용돼요.
+            </p>
           )}
           {loadFailed && (
             <div className="set-pin-actions">

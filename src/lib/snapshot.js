@@ -57,6 +57,7 @@ function cleanRewards(r) {
     allClear: typeof r.allClear === "boolean" ? r.allClear : undefined,
     chestOpened: typeof r.chestOpened === "boolean" ? r.chestOpened : undefined,
     msgsToday: int(r.msgsToday, 0, 100_000),
+    msgsTotal: int(r.msgsTotal, 0, 10_000_000),
   });
 }
 

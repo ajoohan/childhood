@@ -22,7 +22,7 @@ test("미션을 완료하면 별이 늘고, 같은 미션은 하루 한 번만",
   // 바로 지급되지 않고 "정말 다 했나요?" 확인을 거친다
   await page.waitForSelector(".mission-modal", { timeout: 8000 });
   await finishMission(page);
-  await page.waitForTimeout(1500);
+  await page.locator(".mission-modal.praise .mm-yes").click();
 
   // 홈으로 돌아가 별이 늘었는지 확인
   await (await page.$$(".tab-bar .tab"))[0].click();
@@ -36,7 +36,7 @@ test("미션을 완료하면 별이 늘고, 같은 미션은 하루 한 번만",
   await (await page.$$(".tab-bar .tab"))[1].click();
   await page.waitForSelector(".missions", { timeout: 8000 });
   assert.equal((await page.$$(".mb-item.done")).length, 1, "완료한 미션이 한 줄");
-  assert.equal(await page.$(".mb-item.done .mb-do"), null, "완료한 줄에는 '완료하기'가 없다");
+  assert.equal(!!(await page.$(".mb-item.done .mb-do")), false, "완료한 줄에는 '완료하기'가 없다");
   assert.equal((await page.$$(".mb-do")).length, done.length - 1, "남은 버튼이 하나 줄었다");
 
   // 새로고침 뒤에도 그대로여야 한다 (저장되어 같은 미션을 또 받을 수 없다)
@@ -124,7 +124,7 @@ test("가입 화면: 이름 뒤 조사가 받침에 맞는다 (지안은 / 서�
 test("홍보 문구: 시작·가입 화면에 근거 없는 문구가 없고, 가입이 끝나면 구독 안내 없이 무료로 홈에 간다", async () => {
   const page = await freshStart();
   const BANNED = /AI 안전 검증|안심 검증|4\.8|평점|어느 부모님|100분|50장|완전한 투명성|무제한 질문|음성 대화 기록|대화 기록·만든 그림/;
-  assert.equal(await page.$(".splash-badge"), null, "시작 화면의 배지");
+  assert.equal(!!(await page.$(".splash-badge")), false, "시작 화면의 배지");
   assert.doesNotMatch(await page.innerText("body"), BANNED, "시작 화면");
 
   await page.click(".splash-primary");
@@ -142,12 +142,12 @@ test("홍보 문구: 시작·가입 화면에 근거 없는 문구가 없고, �
   }
   // 첫 가입이면 안전 안내 다음에 부모 PIN을 정한다 (건너뛸 수 없다)
   await page.waitForSelector(".pin-inline", { timeout: 8000 });
-  assert.equal(await page.$(".ob-cta"), null, "PIN 단계에는 '다음/건너뛰기' 버튼이 없다");
+  assert.equal(!!(await page.$(".ob-cta")), false, "PIN 단계에는 '다음/건너뛰기' 버튼이 없다");
   await pinKeys(page, "1234");
   await pinKeys(page, "1234");
   // 결제가 없어서 구독 안내는 건너뛰고 홈으로 간다. 구독 안내 화면이 뜨면 안 된다.
   await page.waitForSelector(".kids-home", { timeout: 20000 });
-  assert.equal(await page.$(".ob-paywall"), null, "구독 안내 화면은 건너뛴다");
+  assert.equal(!!(await page.$(".ob-paywall")), false, "구독 안내 화면은 건너뛴다");
   assert.doesNotMatch(await page.innerText("body"), BANNED, "홈");
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("banjjaktalk_v2")));
   const profile = Object.values(saved.kids)[0].profile;

@@ -172,7 +172,7 @@ export async function saveAccountState(expectedRev, snapshot) {
   const c = await client();
   const { data, error } = await c.rpc("save_account_state", { expected_rev: expectedRev, new_data: snapshot });
   if (error) {
-    if (error.code === "40001" || /conflict/i.test(error.message || "")) throw new ConflictError();
+    if (error.code === "PT409" || /conflict/i.test(error.message || "")) throw new ConflictError();
     throw error;
   }
   return data; // 새 rev

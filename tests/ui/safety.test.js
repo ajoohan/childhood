@@ -278,7 +278,7 @@ test("음성 화면: 요청이 실패하면 안내만 보이고 기록에는 남
   await page.close();
 });
 
-test("음성 화면: 이전 답이 진행 중일 때 보낸 글은 지워지지 않고 남는다", async () => {
+test("말하기: 답이 진행 중일 때는 모드를 오가도 입력칸이 잠겨 있고, 답이 오면 다시 쓸 수 있다", async () => {
   const { page } = await openApp(browser);
   let release;
   const gate = new Promise((r) => { release = r; });
@@ -297,20 +297,17 @@ test("음성 화면: 이전 답이 진행 중일 때 보낸 글은 지워지지 
   await page.waitForFunction(() => true);
   await page.waitForTimeout(300);
 
-  // 모드를 오가면 입력창은 다시 켜지지만 첫 답은 아직 진행 중이다
+  // 모드를 오가도 첫 답은 아직 진행 중이다. 쓸 수 있게 보이면 아이가 쓴 글이 보내지지 않는다
   await page.click(".mic-btn");
   await page.waitForSelector('[aria-label="글자로 이야기하기"]', { timeout: 8000 });
   await page.click('[aria-label="글자로 이야기하기"]');
-  await page.waitForSelector(".composer input:not([disabled])", { timeout: 8000 });
-
-  await page.fill(".composer input", "두 번째");
-  await page.press(".composer input", "Enter");
-  await page.waitForTimeout(300);
-  assert.equal(await page.inputValue(".composer input"), "두 번째", "보내지지 않은 글을 지우면 안 된다");
+  await page.waitForSelector(".composer input", { timeout: 8000 });
+  assert.equal(await page.isDisabled(".composer input"), true);
+  await page.waitForSelector(".bubble.typing");
   assert.equal(calls, 1, "진행 중에는 두 번째 요청이 나가지 않는다");
 
   release();
-  await page.waitForTimeout(500);
+  await page.waitForSelector(".composer input:not([disabled])", { timeout: 8000 });
   await page.close();
 });
 
@@ -346,7 +343,7 @@ test("의견 보내기: 주소가 설정돼 있으면 부모 화면에 링크가
 test("의견 보내기: 주소가 없으면 링크가 보이지 않는다", async () => {
   const page = await parentScreenWith(null);
   await page.waitForTimeout(500);
-  assert.equal(await page.$(".guard-settings-link[href]"), null);
+  assert.equal(!!(await page.$(".guard-settings-link[href]")), false);
   assert.ok(await page.$("button.guard-settings-link"), "설정 링크는 그대로 있다");
   await page.close();
 });

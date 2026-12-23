@@ -56,8 +56,8 @@ begin
   r := public.save_account_state(1, '{"kids":{"k":{"name":"지안","stars":3}}}'::jsonb);
   assert r = 2, '다음 저장은 rev 2';
 end $$;
-select pg_temp.expect_error($$select public.save_account_state(1, '{}'::jsonb)$$, '40001'); -- 오래된 rev
-select pg_temp.expect_error($$select public.save_account_state(0, '{}'::jsonb)$$, '40001'); -- 이미 있는데 0
+select pg_temp.expect_error($$select public.save_account_state(1, '{}'::jsonb)$$, 'PT409'); -- 오래된 rev
+select pg_temp.expect_error($$select public.save_account_state(0, '{}'::jsonb)$$, 'PT409'); -- 이미 있는데 0
 select pg_temp.expect_error($$select public.save_account_state(2, '[]'::jsonb)$$, '23514');  -- 객체가 아님
 select pg_temp.expect_error($$select public.save_account_state(2, jsonb_build_object('big', repeat('가', 200000)))$$, '23514'); -- 한글 20만 자 = 60만 바이트
 do $$ begin

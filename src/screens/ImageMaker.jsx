@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { robotHead } from "../lib/mascot.js";
+import { identity } from "../lib/streamChat.js";
 
 const IDEAS =["우주를 나는 공룡", "무지개 위의 고양이", "바닷속 마법 성", "웃는 로봇 친구"];
 
@@ -26,10 +27,11 @@ export default function ImageMaker({ enabled, limitPerDay = null, onCountMessage
     setImage(null);
     setMsg("");
     try {
+      const who = await identity(); // 로그인한 부모의 아이면 계정의 하루 횟수로도 센다(채팅과 같다)
       const res = await fetch("/api/image", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: text }),
+        headers: { "Content-Type": "application/json", ...(who?.token ? { Authorization: `Bearer ${who.token}` } : {}) },
+        body: JSON.stringify({ prompt: text, ...(who?.token ? { kid: who.kid } : {}) }),
       });
       const j = await res.json().catch(() => ({}));
       if (j.safety) {

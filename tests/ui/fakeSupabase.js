@@ -99,7 +99,7 @@ export async function installFakeSupabase(page, db, { accounts = true } = {}) {
     if (path === "/rest/v1/rpc/save_account_state") {
       db.saves.push(body);
       const cur = db.state ? db.state.rev : 0;
-      if (body.expected_rev !== cur) return send(409, { code: "40001", message: "conflict", details: null, hint: null });
+      if (body.expected_rev !== cur) return send(409, { code: "PT409", message: "conflict", details: null, hint: null });
       db.state = { rev: cur + 1, data: body.new_data, updated_at: new Date().toISOString() };
       if (db.loseResponse) {
         db.loseResponse = false;

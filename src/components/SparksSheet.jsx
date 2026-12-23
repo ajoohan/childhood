@@ -1,16 +1,14 @@
 import { robotHead } from "../lib/mascot.js";
 import Dialog from "./Dialog.jsx";
 
-// 별(Sparks) 모으기 시트 — 소비/상점 없이 '격려'만. 활동을 하면 별이 쌓여요.
+// 별(Sparks) 모으기 시트 — 소비/상점 없이 '격려'만. 미션을 하면 별이 쌓여요.
+// 별을 실제로 주는 것만 적는다. 대화만으로는 별이 쌓이지 않는다(예전에는 쌓인다고 적혀 있었다).
 const WAYS = [
-  { id: "story_listen", emoji: "📖", label: "이야기 들어보기", tip: "동화를 듣고 이야기해요" },
-  { id: "draw_idea", emoji: "🎨", label: "그림 놀이 하기", tip: "상상한 걸 그려 봐요" },
-  { id: "learn_ask", emoji: "❓", label: "궁금한 거 물어보기", tip: "무엇이든 물어봐요" },
+  { id: "attend", emoji: "🌞", label: "별이와 아침 인사하기", tip: "출석하고 별을 받아요" },
+  { id: "mission", emoji: "🎯", label: "오늘의 미션 하기", tip: "하고 나서 별이에게 알려 줘요" },
 ];
 
-export default function SparksSheet({ stars, activities, onGo, onClose }) {
-  const byId = (id) => activities.find((a) => a.id === id);
-
+export default function SparksSheet({ stars, onGo, onClose }) {
   return (
     <Dialog onClose={onClose} label="별 모으기" backdropClass="sheet-backdrop" className="sheet">
         <div className="sheet-grip" />
@@ -21,7 +19,7 @@ export default function SparksSheet({ stars, activities, onGo, onClose }) {
           />
           <div>
             <b>별 모으기</b>
-            <small>재미있게 놀면 별이 쌓여요</small>
+            <small>미션을 하면 별이 쌓여요</small>
           </div>
           <span className="sparks-count">
             <b>{stars}</b> ⭐
@@ -30,10 +28,8 @@ export default function SparksSheet({ stars, activities, onGo, onClose }) {
 
         <div className="sparks-ways">
           {WAYS.map((w) => {
-            const a = byId(w.id);
-            if (!a) return null;
             return (
-              <button key={w.id} className="sparks-way" onClick={() => onGo(a)}>
+              <button key={w.id} className="sparks-way" onClick={onGo}>
                 <span className="sw-emoji">{w.emoji}</span>
                 <span className="sw-body">
                   <b>{w.label}</b>

@@ -122,7 +122,7 @@ test("PIN을 잊어 계산으로 재설정하면 부모 화면에 안내가 남�
   await page.click(".set-pin-edit >> text=저장");
   await page.click(".back-btn");
   await page.waitForSelector(".guard-screen", { timeout: 8000 });
-  assert.equal(await page.$(".pin-alert"), null, "PIN을 다시 정하면 안내가 사라진다");
+  assert.equal(!!(await page.$(".pin-alert")), false, "PIN을 다시 정하면 안내가 사라진다");
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem("banjjaktalk_v2")));
   assert.equal(after.settings.pin, "2468");
   assert.equal(after.settings.pinResetAt, null);
@@ -134,7 +134,7 @@ test("PIN으로 직접 연 것은 재설정 안내를 만들지 않는다", asyn
   await page.click(".tab >> text=부모");
   await pinKeys(page, "1234");
   await page.waitForSelector(".guard-screen", { timeout: 8000 });
-  assert.equal(await page.$(".pin-alert"), null);
+  assert.equal(!!(await page.$(".pin-alert")), false);
   await page.close();
 });
 
@@ -156,7 +156,7 @@ test("앱이 가려지면 열려 있던 부모 존이 다시 잠긴다", async (
   // 다시 부모 탭을 누르면 PIN을 묻는다
   await page.click(".tab >> text=부모");
   await page.waitForSelector(".pin-card", { timeout: 8000 });
-  assert.equal(await page.$(".guard-screen"), null);
+  assert.equal(!!(await page.$(".guard-screen")), false);
   await page.close();
 });
 

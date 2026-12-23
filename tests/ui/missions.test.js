@@ -94,7 +94,7 @@ test("미션 확인: 답을 기다리는 중에 창을 닫으면 별을 주지 �
   await page.waitForSelector(".mission-modal", { state: "detached", timeout: 4000 });
   release();
   await page.waitForTimeout(800);
-  assert.equal(await page.$(".mission-modal.praise"), null);
+  assert.equal(!!(await page.$(".mission-modal.praise")), false);
   const k = await saved(page);
   assert.equal(k.rewards.balance, 10);
   assert.deepEqual(k.rewards.doneToday, []);
@@ -167,7 +167,7 @@ test("출석: 누르기만 해서는 별을 주지 않고, 별이와 아침 인�
   await page.click(".mb-attend");
   await page.waitForSelector(".mm-answer input", { timeout: 8000 });
   assert.match(await page.innerText(".mission-modal"), /좋은 아침, 지안아! 오늘 기분은 어때\?/);
-  assert.equal(await page.$("text=정말 다 했나요?"), null, "인사는 '정말 다 했나요?'를 묻지 않는다");
+  assert.equal(!!(await page.$("text=정말 다 했나요?")), false, "인사는 '정말 다 했나요?'를 묻지 않는다");
   assert.equal((await saved(page)).rewards.balance, 10, "인사하기 전에는 별을 주지 않는다");
 
   await page.fill(".mm-answer input", "안녕 별이야! 오늘 기분 좋아");
@@ -304,7 +304,7 @@ test("미션 확인: 대답에서 속상함(안전 신호)이 나오면 별은 �
   assert.match(text, /이야기해 줘서 고마워/);
   assert.match(text, /많이 힘들었구나/);
   assert.doesNotMatch(text, /\+1 별!/);
-  assert.equal(await page.$(".confetti"), null, "속상한 말 위에 폭죽을 띄웠다");
+  assert.equal(!!(await page.$(".confetti")), false, "속상한 말 위에 폭죽을 띄웠다");
   const k = await saved(page);
   assert.equal(k.rewards.balance, 13, "별은 준다");
   assert.equal(k.safety[0].category, "distress");

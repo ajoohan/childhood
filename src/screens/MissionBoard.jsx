@@ -99,7 +99,7 @@ export default function MissionBoard({
   function closeCheck() {
     abortRef.current?.abort();
     abortRef.current = null;
-    if (speech.listening) speech.toggle();
+    speech.cancel();
     setChecking(null);
   }
 
@@ -346,15 +346,12 @@ export default function MissionBoard({
 
       {/* 칭찬 + 별 지급 모달 */}
       {praise && (
-        <div className="modal-backdrop" onClick={() => setPraise(null)}>
-          {!praise.gentle && <Confetti />}
-          <div
-            className={`mission-modal praise ${praise.gentle ? "gentle" : ""}`}
-            role="dialog"
-            aria-modal="true"
-            aria-label={praise.gentle ? "별이의 말" : "별 받기"}
-            onClick={(e) => e.stopPropagation()}
-          >
+        <Dialog
+          onClose={() => setPraise(null)}
+          label={praise.gentle ? "별이의 말" : "별 받기"}
+          className={`mission-modal praise ${praise.gentle ? "gentle" : ""}`}
+          effect={!praise.gentle && <Confetti />}
+        >
             <span
               className="mm-robot"
               dangerouslySetInnerHTML={{ __html: robotMascot(praise.gentle ? "happy" : "excited") }}
@@ -380,15 +377,12 @@ export default function MissionBoard({
             <button className="mm-yes wide" onClick={() => setPraise(null)}>
               {praise.gentle ? "응, 고마워" : "좋아!"}
             </button>
-          </div>
-        </div>
+        </Dialog>
       )}
 
       {/* 보물상자 개봉 결과 */}
       {chestReward && (
-        <div className="modal-backdrop" onClick={() => setChestReward(null)}>
-          <Confetti count={90} />
-          <div className="mission-modal praise" role="dialog" aria-modal="true" aria-label="보물상자" onClick={(e) => e.stopPropagation()}>
+        <Dialog onClose={() => setChestReward(null)} label="보물상자" className="mission-modal praise" effect={<Confetti count={90} />}>
             <div className="chest-reveal">
               <span className="chest-reveal-box">🎁</span>
               <span className="chest-reveal-prize">
@@ -408,8 +402,7 @@ export default function MissionBoard({
             <button className="mm-yes wide" onClick={() => setChestReward(null)}>
               좋아!
             </button>
-          </div>
-        </div>
+        </Dialog>
       )}
     </section>
   );

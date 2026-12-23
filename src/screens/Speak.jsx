@@ -22,11 +22,26 @@ function utterance(text, voiceId) {
   return u;
 }
 
+const MIC_BLOCKED = "마이크를 쓸 수 없어요. 어른에게 마이크를 켜 달라고 하거나, 아래 💬 버튼을 눌러 글자로 이야기해 보자!";
+
 // 짧은 말 한 번(목소리 미리 듣기)
 function sayOnce(text, voiceId) {
   try {
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(utterance(text, voiceId));
+  } catch {}
+}
+
+// 아이폰·아이패드는 화면을 누른 순간에 한 번 말해야 그 뒤의 읽기를 허락한다. 답은 몇 초 뒤에 오므로, 누를 때
+// 들리지 않는 말을 한 번 해 둔다.
+let voiceUnlocked = false;
+function unlockVoice() {
+  if (voiceUnlocked || !window.speechSynthesis) return;
+  try {
+    const u = new SpeechSynthesisUtterance(" ");
+    u.volume = 0;
+    window.speechSynthesis.speak(u);
+    voiceUnlocked = true;
   } catch {}
 }
 
@@ -68,6 +83,7 @@ export default function Speak({
   waking = false, // 서버가 깨어나는 중(활동 목록을 아직 못 받음)
   loadFailed = false, // 깨우기를 끝내 실패함 — "다시 시도"를 보여 준다
   onRetryLoad,
+  serverStt = false, // 서버 받아쓰기를 쓸 수 있는가(브라우저 음성 인식이 없는 기기용)
 }) {
   const [mode, setMode] = useState(defaultMode); // voice | text
   const [status, setStatus] = useState("idle"); // idle|thinking|speaking
@@ -91,6 +107,9 @@ export default function Speak({
   const aliveRef = useRef(true);
   const chatRef = useRef(null);
   const inputRef = useRef(null);
+  const stageRef = useRef(null); // 음성 화면의 가운데(길면 스크롤)
+  const restRef = useRef(null); // 자막에서 아직 읽지 않은 부분
+  const replyRef = useRef(null); // 다 읽은 뒤의 답
   // 답을 기다리는(await) 사이에 아이가 소리를 끄거나 모드·목소리를 바꿀 수 있다. 기다린 뒤에는 그 시점의
   // 값을 읽는다(예전에는 시작할 때의 값을 써서, 소리를 꺼도 답을 읽어 줬다).
   const modeRef = useRef(mode);
@@ -132,6 +151,15 @@ export default function Speak({
       chatRef.current.scrollTop = chatRef.current.scrollHeight;
   }, [history, streaming, notice, mode]);
 
+  // 음성 모드: 자막이 길면 읽는 곳을 따라 내려가고, 다 읽으면 답의 처음부터 다시 볼 수 있게 한다.
+  useEffect(() => {
+    const stage = stageRef.current;
+    const at = (restRef.current || replyRef.current)?.getClientRects()[0];
+    if (!stage || !at) return;
+    const box = stage.getBoundingClientRect();
+    if (at.bottom > box.bottom - 24 || at.top < box.top) stage.scrollTop += at.top - box.top - box.height * 0.35;
+  }, [capIdx, status, mode]);
+
   // 읽어 주던 것을 멈춘다. 답을 다 받은 뒤였다면 다음 말을 할 수 있게 풀고, 아직 받는 중이면 converse가 끝날 때 풀린다
   // (받는 중에 풀면 아이가 또 말해 두 요청이 겹친다).
   function stopReading() {
@@ -144,10 +172,17 @@ export default function Speak({
     if (reading && !inFlightRef.current) busyRef.current = false;
   }
 
+  // 읽기를 멈추고 상태도 맞춘다. 답을 아직 받는 중이면 "생각 중"이다.
+  function hush() {
+    stopReading();
+    if (status === "speaking") setStatus(inFlightRef.current ? "thinking" : "idle");
+  }
+
   // 모드 전환 시 진행 중인 음성 출력 정리
   function switchMode(next) {
     stopReading();
-    if (speech.listening) speech.toggle();
+    if (next === "voice") unlockVoice();
+    speech.cancel(); // 말하다 만 것을 보내지 않는다(하루 횟수도 쓰지 않는다)
     // 녹음(서버 받아쓰기) 중이면 마이크를 끄고 녹음은 버린다. 글자 모드에는 끌 버튼이 없어 마이크가 계속 켜져 있었다.
     try {
       const r = recRef.current;
@@ -156,8 +191,9 @@ export default function Speak({
         r.stop();
       }
     } catch {}
-    setStatus("idle");
-    setStreaming(null);
+    // 답을 받는 중에 바꿔도 "준비됐어요"로 보이지 않게 한다(그때 한 말은 조용히 버려졌다).
+    setStatus(inFlightRef.current ? "thinking" : "idle");
+    setStreaming(next === "text" && inFlightRef.current ? reply : null);
     setMode(next);
   }
 
@@ -188,6 +224,12 @@ export default function Speak({
       } catch {}
       return;
     }
+    if (!serverStt || !navigator.mediaDevices || !window.MediaRecorder) {
+      // 녹음해도 글로 바꿀 방법이 없다. 말하게 한 뒤에 안 된다고 하지 않는다.
+      setFailNote("이 기기에서는 말로 이야기할 수 없어요. 아래 💬 버튼을 눌러 글자로 이야기해 보자!");
+      return;
+    }
+    setFailNote(null);
     if (micRef.current) return; // 권한 창을 기다리는 중에 또 눌러도 마이크를 두 번 열지 않는다
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -225,11 +267,11 @@ export default function Speak({
           if (j.text) converse(j.text);
           else {
             setStatus("idle");
-            setLastSaid(j.error || "받아쓰기가 아직 준비 중이에요.");
+            setFailNote(j.error || "받아쓰기가 아직 준비 중이에요.");
           }
         } catch {
           setStatus("idle");
-          setLastSaid("받아쓰기에 실패했어요.");
+          setFailNote("받아쓰기에 실패했어요. 다시 말해 줄래?");
         }
       };
       recRef.current = mr;
@@ -242,12 +284,13 @@ export default function Speak({
         micRef.current && micRef.current.getTracks().forEach((t) => t.stop());
       } catch {}
       micRef.current = null;
-      setLastSaid("마이크를 사용할 수 없어요. 권한을 확인해 주세요.");
+      setFailNote(MIC_BLOCKED);
     }
   }
 
   const speech = useSpeech({
     onResult: (t) => converse(t),
+    onError: (kind) => setFailNote(kind === "blocked" ? MIC_BLOCKED : "목소리를 알아듣는 곳에 연결되지 않았어요. 조금 뒤에 다시 해 볼까?"),
   });
 
   // 공용 대화 함수 — 음성/텍스트 모드가 같은 스코프·기록을 공유한다.
@@ -548,7 +591,7 @@ export default function Speak({
         </button>
       </header>
 
-      <div className="voice-stage">
+      <div className={`voice-stage ${reply || failNote || notice || speech.listening ? "has-text" : ""}`} ref={stageRef}>
         <span
           className={`voice-robot ${status === "speaking" ? "talking" : ""}`}
           dangerouslySetInnerHTML={{ __html: robotMascot(mascotExpr) }}
@@ -578,7 +621,7 @@ export default function Speak({
             <span className="cap-label">🔊 별이가 하는 말</span>
             <p className="cap-text">
               <span className="cap-spoken">{reply.slice(0, capIdx)}</span>
-              <span className="cap-rest">{reply.slice(capIdx)}</span>
+              <span className="cap-rest" ref={restRef}>{reply.slice(capIdx)}</span>
             </p>
           </div>
         )}
@@ -586,7 +629,7 @@ export default function Speak({
         {status !== "speaking" && !speech.listening && !recording && lastSaid && (
           <p className="voice-said">“{lastSaid}”</p>
         )}
-        {status === "idle" && reply && <p className="voice-reply">{reply}</p>}
+        {status === "idle" && reply && <p className="voice-reply" ref={replyRef}>{reply}</p>}
         {notice && <p className="voice-reply">{notice}</p>}
         {failNote && <p className="voice-reply">{failNote}</p>}
       </div>
@@ -596,10 +639,8 @@ export default function Speak({
         <button
           className={`call-btn ${speakerOn ? "" : "off"}`}
           onClick={() => {
-            if (speakerOn) {
-              stopReading();
-              if (status === "speaking") setStatus(inFlightRef.current ? "thinking" : "idle");
-            }
+            if (speakerOn) hush();
+            else unlockVoice();
             setSpeakerOn(!speakerOn);
           }}
           aria-label={speakerOn ? "소리 끄기" : "소리 켜기"}
@@ -618,7 +659,11 @@ export default function Speak({
         {speech.supported ? (
           <button
             className={`call-btn mic ${speech.listening ? "on" : ""}`}
-            onClick={speech.toggle}
+            onClick={() => {
+              unlockVoice();
+              setFailNote(null);
+              speech.toggle();
+            }}
             disabled={status === "thinking" || status === "speaking" || (waking && !activity)}
             aria-label="말하기"
           >
@@ -630,7 +675,10 @@ export default function Speak({
         ) : (
           <button
             className={`call-btn mic ${recording ? "on" : ""}`}
-            onClick={toggleRecord}
+            onClick={() => {
+              unlockVoice();
+              toggleRecord();
+            }}
             disabled={status === "thinking" || status === "speaking" || (waking && !activity)}
             aria-label="녹음해서 말하기"
           >
@@ -683,6 +731,7 @@ export default function Speak({
                   className={`voice-opt ${voice === v.id ? "on" : ""}`}
                   onClick={() => {
                     onSetVoice(v.id);
+                    hush(); // 별이가 말하는 중이면 멈춘다. 그냥 끊으면 끝났다는 신호가 오지 않아 마이크가 잠긴 채 남는다
                     sayOnce("안녕! 나랑 이야기하자.", v.id);
                   }}
                 >

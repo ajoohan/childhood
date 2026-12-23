@@ -62,6 +62,9 @@ const APP_VERSION = "0.2.0";
 // 페이지(앱)를 완전히 재시작하면 모듈이 새로 로드되어 다시 false → 스플래시 재노출.
 let splashSeen = false;
 
+// 대화 한 번을 센다: 오늘(하루 제한)과 전체(부모 화면). 전체를 세지 않던 때의 기록은 남아 있는 대화 수에서 이어 센다.
+const userCount = (histories) => Object.values(histories || {}).reduce((n, h) => n + h.filter((m) => m.role === "user").length, 0);
+
 const AUTO_SAVE_MS = 15_000; // 마지막 변경 뒤 이만큼 조용하면 계정에 올린다
 
 // PIN을 잊었을 때: 이 기기에 부모 계정이 로그인돼 있으면 부모 메일로만 다시 정한다.
@@ -170,10 +173,15 @@ export default function App() {
   // 부모 화면이 열린 동안에는 쉰다 — 부모가 직접 저장·불러오기 하는 것과 겹치지 않게.
   const storeRef = useRef(null);
   storeRef.current = buildStore;
+  const leftParent = useRef(false);
+  if (zone === "parent") leftParent.current = true;
   const autoSaveReady = dataStatus === "ready" && zone !== "parent" && profile.onboarded && storageIssue !== "conflict";
   useEffect(() => {
     if (!autoSaveReady || !autoSaveOn()) return;
-    const t = setTimeout(() => autoSave(storeRef.current()), AUTO_SAVE_MS);
+    // 부모 화면에서 나온 직후에는 바로 올린다. 방금 늘린 하루 횟수를 서버가 옛 값으로 막지 않게.
+    const wait = leftParent.current ? 0 : AUTO_SAVE_MS;
+    leftParent.current = false;
+    const t = setTimeout(() => autoSave(storeRef.current()), wait);
     return () => clearTimeout(t);
   }, [autoSaveReady, settings, profile, rewards, parentMissions, decor, badges, stickers, activeKid, kids]);
   useEffect(() => {
@@ -459,6 +467,10 @@ export default function App() {
     // 연령 모드는 생년월 기반으로 useEffect에서 자동 계산된다.
     const { returnTo: _done, ...clean } = withAvatar;
     setProfile(clean);
+    // 처음 화면에서 "부모 존 열기"로 들어와 가입했어도, 가입이 끝나면 부모 화면을 잠그고 홈으로 간다
+    // (둘째 아이가 자기 프로필을 만들고 나면 부모 화면이 열려 있었다).
+    setZone("kids");
+    setGuardUnlocked(false);
     setSettings((s) => ({ ...s, ageMode: ageModeForProfile(withAvatar), ...(pin ? { pin, pinResetAt: null } : {}) }));
   }
 
@@ -582,7 +594,7 @@ export default function App() {
     }));
     setRewards((r0) => {
       const r = rollDay(r0);
-      return { ...r, msgsToday: (r.msgsToday || 0) + 1 };
+      return countOne(r);
     });
   };
   const addBot = (id, msg) =>
@@ -592,10 +604,15 @@ export default function App() {
     }));
   const addSafety = (ev) => setSafety((s) => [ev, ...s].slice(0, 100));
   // 대화 기록에 남지 않는 AI 사용(미션 확인, 그림 만들기)도 하루 대화 횟수에 1번으로 센다.
+  const countOne = (r) => ({
+    ...r,
+    msgsToday: (r.msgsToday || 0) + 1,
+    msgsTotal: Math.max(r.msgsTotal || 0, userCount(histories), r.msgsToday || 0) + 1,
+  });
   const countMessage = () =>
     setRewards((r0) => {
       const r = rollDay(r0);
-      return { ...r, msgsToday: (r.msgsToday || 0) + 1 };
+      return countOne(r);
     });
 
   const openActivity = (a) => setView({ name: "session", activity: a });
@@ -737,6 +754,7 @@ export default function App() {
         {zone === "kids" && view.name === "voice" && (
           <Speak
             activity={data.activities.find((a) => a.id === "learn_ask")}
+            serverStt={!!data.features?.stt}
             waking={dataStatus !== "ready"}
             loadFailed={dataStatus === "failed"}
             onRetryLoad={retryLoad}
@@ -880,6 +898,7 @@ export default function App() {
               // 이 아이의 것만 지운다. 하루 대화 횟수 제한은 기기 전체(모든 아이) 설정이라 건드리지 않는다
               // (예전에는 한 아이의 기록을 지우면 모든 아이의 제한이 풀렸다).
               setHistories({});
+              setRewards((r) => ({ ...r, msgsTotal: 0 }));
               setSafety([]);
               setNotices([]); // 확인 문구가 약속한 '알림'도 실제로 지운다
             }}
@@ -947,10 +966,9 @@ export default function App() {
       {sparksOpen && (
         <SparksSheet
           stars={stars}
-          activities={data.activities}
-          onGo={(a) => {
+          onGo={() => {
             setSparksOpen(false);
-            openActivity(a);
+            setView({ name: "missions" });
           }}
           onClose={() => setSparksOpen(false)}
         />

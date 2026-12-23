@@ -8,6 +8,9 @@
 
 // 문장 끝: 마침표·물음표 등 뒤에 공백이 올 때, 또는 줄바꿈. 뒤의 공백을 확인해야 "3.5"나 아직 덜 온 "…"를 자르지 않는다.
 const SENTENCE_END = /[.!?…。！？~]+["'”’)\]]*(?=\s)|\n+/g;
+const START_MS = 5000; // 첫 소리가 날 때까지 기다리는 시간
+// 한 문장을 읽는 동안 아무 신호가 없어도 기다리는 시간. 1초에 두세 글자밖에 못 읽는 느린 목소리까지 넉넉히 본다.
+const readMs = (chars) => 15_000 + chars * 400;
 const SPEAKABLE = /[\p{L}\p{N}]/u;
 
 // text의 from부터 끝난 문장들을 {start, end}로 돌려준다. final이면 끝나지 않은 나머지도 포함한다.
@@ -37,10 +40,31 @@ export function createSentenceReader({ synth, makeUtterance, onStart, onPosition
   let ended = false;
   let stopped = false;
   let started = false;
+  let mute = false; // 소리가 나지 않는 기기로 보고 더 읽지 않는다(글은 그대로 보인다)
+  let heard = false; // 소리가 났다는 신호를 한 번이라도 받았다
+  let watch = null;
+  let longest = 0; // 지금까지 넣은 가장 긴 문장의 글자 수
+
+  // 아이폰은 화면을 누른 순간이 아니면 읽기를 아무 신호 없이 버리고, 어떤 기기는 끝났다는 신호를 빠뜨린다.
+  // 그러면 "이야기하는 중"에 갇혀 마이크를 다시 쓸 수 없다. 신호가 너무 오래 없으면 읽기를 포기하고 끝낸다.
+  const keepWatch = (ms) => {
+    clearTimeout(watch);
+    watch = setTimeout(() => {
+      if (stopped || !waiting) return;
+      if (!heard && synth.speaking) {
+        heard = true; // 신호는 없지만 소리는 나고 있다. 한 문장 읽을 시간만큼 더 기다린다
+        return keepWatch(readMs(longest));
+      }
+      mute = true;
+      stopSound();
+      settle();
+    }, ms);
+  };
 
   const stopSound = () => {
     run += 1;
     waiting = 0;
+    clearTimeout(watch);
     try {
       synth.cancel();
     } catch {}
@@ -58,13 +82,21 @@ export function createSentenceReader({ synth, makeUtterance, onStart, onPosition
       stopSound();
       read = "";
     }
+    if (mute) return;
     const { chunks, next } = cutSentences(text, read.length, final);
     read = text.slice(0, next);
     for (const c of chunks) {
       const mine = run;
       const u = makeUtterance(text.slice(c.start, c.end));
+      const alive = () => {
+        heard = true;
+        keepWatch(readMs(longest));
+      };
+      u.onstart = () => mine === run && alive();
       u.onboundary = (e) => {
-        if (mine === run) onPosition?.(c.start + (typeof e.charIndex === "number" ? e.charIndex : 0));
+        if (mine !== run) return;
+        alive();
+        onPosition?.(c.start + (typeof e.charIndex === "number" ? e.charIndex : 0));
       };
       let over = false;
       // onend만 걸면 합성 실패에서 콜백이 오지 않아 화면이 "이야기하는 중"에 갇힌다. onerror도 같은 끝으로 본다.
@@ -72,13 +104,18 @@ export function createSentenceReader({ synth, makeUtterance, onStart, onPosition
         if (over || mine !== run) return;
         over = true;
         waiting -= 1;
+        if (waiting) alive();
+        else clearTimeout(watch);
         onPosition?.(c.end);
         settle();
       };
       waiting += 1;
+      longest = Math.max(longest, c.end - c.start);
+      if (started && waiting === 1) keepWatch(heard ? readMs(longest) : START_MS);
       if (!started) {
         started = true;
         onStart?.();
+        keepWatch(START_MS);
       }
       synth.speak(u);
     }

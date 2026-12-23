@@ -34,6 +34,7 @@ export default class ErrorBoundary extends React.Component {
     if (!window.confirm("모아둔 별·콜렉션·부모 PIN이 모두 사라져요. 정말 처음부터 다시 시작할까요?")) return;
     try {
       localStorage.removeItem("banjjaktalk_v2");
+      localStorage.removeItem("childhood_sync"); // 자동 저장도 멈춘다: 새로 시작한 빈 기록이 계정의 기록을 덮으면 안 된다
       sessionStorage.removeItem("cw_boom");
     } catch {}
     window.location.reload();

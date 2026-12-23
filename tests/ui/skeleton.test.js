@@ -30,14 +30,14 @@ test("홈: 활동 목록을 받기 전에는 빈 화면 대신 스켈레톤, 오
   await page.waitForSelector(".fx-skel", { timeout: 4000 });
   assert.equal(await page.getAttribute(".fx-skel", "aria-busy"), "true");
   assert.ok((await page.$$(".fx-skel .sk")).length >= 8, "타일·카드·바로가기 자리");
-  assert.equal(await page.$(".fx-tile"), null, "받기 전에는 진짜 타일이 없다");
+  assert.equal(!!(await page.$(".fx-tile")), false, "받기 전에는 진짜 타일이 없다");
   assert.equal(await page.$$eval(".fx-skel .sk", (els) => els.every((e) => e.getAttribute("aria-hidden") === "true")), true);
 
   await page.waitForFunction(() => document.body.innerText.includes("별이가 깨어나는 중이에요"), null, { timeout: 6000 });
 
   release();
   await page.waitForSelector(".fx-tile", { timeout: 8000 });
-  assert.equal(await page.$(".fx-skel"), null, "받은 뒤에는 스켈레톤이 사라진다");
+  assert.equal(!!(await page.$(".fx-skel")), false, "받은 뒤에는 스켈레톤이 사라진다");
   assert.ok((await page.$$(".fx-qrow")).length > 0);
   await page.close();
 });
@@ -62,7 +62,7 @@ test("홈: 끝내 받지 못하면 스켈레톤을 계속 돌리지 않고 '다�
   fail = false;
   await page.click(".sk-retry");
   await page.waitForSelector(".fx-tile", { timeout: 8000 });
-  assert.equal(await page.$(".sk-note.failed"), null);
+  assert.equal(!!(await page.$(".sk-note.failed")), false);
   await page.close();
 });
 
@@ -76,7 +76,7 @@ test("저널: 받기 전에는 기록이 있어도 '아직 사진이 없어요'�
   assert.doesNotMatch(await page.innerText(".journal"), /아직 사진이 없어요/);
   release();
   await page.waitForSelector(".polaroid", { timeout: 8000 });
-  assert.equal(await page.$(".sk-journal"), null);
+  assert.equal(!!(await page.$(".sk-journal")), false);
   await page.close();
 });
 

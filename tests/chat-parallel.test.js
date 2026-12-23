@@ -15,6 +15,7 @@ const freePort = () =>
 // 시험마다 바꾸는 가짜의 행동
 let fake;
 const slack = []; // 받은 Slack 알림
+const images = []; // 그림 만들기 요청
 const reset = () => {
   fake = { category: "safe", classifyMs: 300, classifyFail: false, drafts: ["초안 첫 문장. ", "초안 둘째."], chatStatus: 200, log: [], chats: [], counts: [], countStatus: 200, count: { allowed: true, limit: null, used: 1 } };
 };
@@ -22,6 +23,10 @@ const upstream = http.createServer(async (req, res) => {
   let raw = "";
   for await (const c of req) raw += c;
   const body = JSON.parse(raw);
+  if (req.url === "/images") {
+    images.push(body.prompt);
+    return res.end(JSON.stringify({ data: [{ url: "https://img.test/a.png" }] }));
+  }
   if (req.url.startsWith("/services/")) {
     slack.push(body.text);
     return res.end("ok");
@@ -67,7 +72,7 @@ before(async () => {
   // 계정 서버(https만 받는다)로 가는 요청만 가짜로 돌린다
   const redirect = `const f = globalThis.fetch; globalThis.fetch = (u, o) => f(String(u).replace(/^https:..(testproj.supabase.co|hooks.slack.com)/, "http://127.0.0.1:${upstream.address().port}"), o);`;
   proc = spawn("node", ["--import", `data:text/javascript,${encodeURIComponent(redirect)}`, "server.js"], {
-    env: { SLACK_WEBHOOK_URL: "https://hooks.slack.com/services/T0/B0/xyz", RL_GLOBAL_PER_DAY: "40", SUPABASE_URL: "https://testproj.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test1234567890", PATH: process.env.PATH, PORT: String(port), NODE_ENV: "production", ANTHROPIC_API_KEY: "test-key-not-real", ANTHROPIC_BASE_URL: `http://127.0.0.1:${upstream.address().port}`, NO_PROXY: "*", RL_PER_MIN: "100" },
+    env: { IMAGE_API_KEY: "img-test", IMAGE_API_URL: `http://127.0.0.1:${upstream.address().port}/images`, SLACK_WEBHOOK_URL: "https://hooks.slack.com/services/T0/B0/xyz", RL_GLOBAL_PER_DAY: "40", SUPABASE_URL: "https://testproj.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test1234567890", PATH: process.env.PATH, PORT: String(port), NODE_ENV: "production", ANTHROPIC_API_KEY: "test-key-not-real", ANTHROPIC_BASE_URL: `http://127.0.0.1:${upstream.address().port}`, NO_PROXY: "*", RL_PER_MIN: "100" },
     stdio: "ignore",
   });
   for (let i = 0; i < 100; i++) {
@@ -150,6 +155,21 @@ test("계정 횟수: 로그인하지 않았으면 계정 서버를 부르지 않
   fake.count = { message: "JWT expired" };
   assert.equal((await chat("안녕", { token: "aa.bb.cc", kid: "../x" })).text.length > 0, true);
   assert.equal(fake.counts[0].kid, "other", "모양이 틀린 아이 id를 그대로 보냈다");
+});
+
+test("그림 만들기도 계정의 하루 횟수로 세고, 넘으면 그리지 않는다", async () => {
+  const draw = () => fetch(base + "/api/image", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer aa.bb.cc" },
+    body: JSON.stringify({ prompt: "토끼", kid: "k_1" }),
+  });
+  assert.equal((await (await draw()).json()).url, "https://img.test/a.png");
+  assert.equal(fake.counts[0].kid, "k_1");
+  fake.count = { allowed: false, limit: 3 };
+  const no = await draw();
+  assert.equal(no.status, 429);
+  assert.match((await no.json()).error, /3번/);
+  assert.equal(images.length, 1, "횟수를 넘었는데 그림(유료)을 만들었다");
 });
 
 test("운영 알림: 키가 틀리면 바로 알리고, 되풀이하지 않으며, 회복하면 알린다. 아이의 말은 들어가지 않는다", async () => {
