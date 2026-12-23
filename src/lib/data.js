@@ -71,103 +71,7 @@ export const HELPER = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/
   <path d="M44 56 Q50 61 56 56" fill="none" stroke="#2b3a44" stroke-width="2.6" stroke-linecap="round"/>
 </svg>`;
 
-// 스플래시용 전신 로봇 마스코트 "별이" — 책 + 붓을 든 모습, 노란 구름 위 (오리지널)
-export const SPLASH_ROBOT = `<svg viewBox="0 0 260 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AI 학습 도우미 별이" class="splash-robot-svg">
-  <defs>
-    <linearGradient id="rb" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#7FCDF2"/><stop offset="1" stop-color="#3EA9E0"/></linearGradient>
-    <linearGradient id="rbBody" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#68C2EF"/><stop offset="1" stop-color="#3196CF"/></linearGradient>
-  </defs>
 
-  <!-- 노란 구름 받침 -->
-  <g fill="#FFC93C">
-    <ellipse cx="92" cy="296" rx="44" ry="24" opacity="0.95"/>
-    <ellipse cx="150" cy="302" rx="54" ry="22" opacity="0.95"/>
-    <ellipse cx="186" cy="290" rx="38" ry="21" opacity="0.95"/>
-    <ellipse cx="120" cy="282" rx="36" ry="21" opacity="0.95"/>
-  </g>
-  <ellipse cx="140" cy="306" rx="78" ry="9" fill="#E7A82F" opacity="0.35"/>
-
-  <!-- 다리 -->
-  <rect x="100" y="244" width="18" height="42" rx="9" fill="url(#rbBody)"/>
-  <rect x="142" y="244" width="18" height="42" rx="9" fill="url(#rbBody)"/>
-  <rect x="100" y="260" width="18" height="8" rx="4" fill="#F58A3C"/>
-  <rect x="142" y="260" width="18" height="8" rx="4" fill="#F58A3C"/>
-  <ellipse cx="105" cy="288" rx="17" ry="9" fill="#2E90C8"/>
-  <ellipse cx="155" cy="288" rx="17" ry="9" fill="#2E90C8"/>
-
-  <!-- 몸통 -->
-  <rect x="120" y="146" width="20" height="12" fill="#2E90C8"/>
-  <rect x="84" y="152" width="92" height="94" rx="26" fill="url(#rbBody)" stroke="#2E90C8" stroke-width="2.5"/>
-  <rect x="112" y="150" width="36" height="9" rx="4.5" fill="#F58A3C"/>
-  <rect x="112" y="182" width="40" height="40" rx="9" fill="#2E90C8"/>
-  <g fill="#8AD8F7">
-    <circle cx="121" cy="192" r="2"/><circle cx="132" cy="192" r="2"/><circle cx="143" cy="192" r="2"/>
-    <circle cx="121" cy="202" r="2"/><circle cx="132" cy="202" r="2"/><circle cx="143" cy="202" r="2"/>
-    <circle cx="121" cy="212" r="2"/><circle cx="132" cy="212" r="2"/><circle cx="143" cy="212" r="2"/>
-  </g>
-
-  <!-- 왼팔 + 펼친 책 -->
-  <circle cx="90" cy="172" r="10" fill="#F58A3C"/>
-  <path d="M92 176 Q70 196 82 216" fill="none" stroke="#4FB3E0" stroke-width="14" stroke-linecap="round"/>
-  <path d="M100 208 L56 219 L56 254 L100 250 Z" fill="#F07C2E"/>
-  <path d="M100 208 L144 219 L144 254 L100 250 Z" fill="#E86E22"/>
-  <path d="M100 204 L60 214 L60 249 L100 246 Z" fill="#FFB37A" stroke="#E0913F" stroke-width="1.5"/>
-  <path d="M100 204 L140 214 L140 249 L100 246 Z" fill="#FFCE9E" stroke="#E0913F" stroke-width="1.5"/>
-  <g stroke="#E7A56A" stroke-width="1.4" stroke-linecap="round">
-    <path d="M70 220 L94 216"/><path d="M70 228 L94 224"/><path d="M70 236 L94 232"/>
-    <path d="M106 216 L130 220"/><path d="M106 224 L130 228"/><path d="M106 232 L130 236"/>
-  </g>
-  <circle cx="84" cy="216" r="9" fill="#3EA9E0"/>
-
-  <!-- 안테나 -->
-  <line x1="130" y1="60" x2="130" y2="40" stroke="#2E90C8" stroke-width="3.5"/>
-  <circle cx="130" cy="34" r="6.5" fill="#FFC93C"/>
-
-  <!-- 귀 -->
-  <circle cx="74" cy="104" r="15" fill="#F58A3C"/><circle cx="74" cy="104" r="8" fill="#D96E24"/>
-  <circle cx="186" cy="104" r="15" fill="#F58A3C"/><circle cx="186" cy="104" r="8" fill="#D96E24"/>
-
-  <!-- 머리 -->
-  <rect x="78" y="58" width="104" height="92" rx="28" fill="url(#rb)" stroke="#2E90C8" stroke-width="2.5"/>
-  <rect x="92" y="74" width="76" height="60" rx="22" fill="#EAF7FF"/>
-  <path d="M103 92 Q112 85 121 92" fill="none" stroke="#F58A3C" stroke-width="4" stroke-linecap="round"/>
-  <path d="M139 92 Q148 85 157 92" fill="none" stroke="#F58A3C" stroke-width="4" stroke-linecap="round"/>
-  <circle cx="112" cy="107" r="11" fill="#26323a"/><circle cx="115.5" cy="103" r="3.6" fill="#fff"/><circle cx="109" cy="110" r="1.7" fill="#fff" opacity="0.8"/>
-  <circle cx="148" cy="107" r="11" fill="#26323a"/><circle cx="151.5" cy="103" r="3.6" fill="#fff"/><circle cx="145" cy="110" r="1.7" fill="#fff" opacity="0.8"/>
-  <circle cx="130" cy="116" r="3" fill="#2E90C8"/>
-  <path d="M120 122 Q130 134 140 122 Q130 128 120 122 Z" fill="#B34A3A"/>
-
-  <!-- 오른팔 + 붓 -->
-  <circle cx="170" cy="168" r="10" fill="#F58A3C"/>
-  <path d="M170 170 Q200 158 208 132" fill="none" stroke="#4FB3E0" stroke-width="14" stroke-linecap="round"/>
-  <circle cx="208" cy="130" r="9" fill="#3EA9E0"/>
-  <line x1="208" y1="130" x2="226" y2="90" stroke="#C98A52" stroke-width="8" stroke-linecap="round"/>
-  <line x1="217" y1="106" x2="225" y2="102" stroke="#B8BFC6" stroke-width="9" stroke-linecap="round"/>
-  <path d="M226 90 l-8 -15 l14 5 z" fill="#E85A4A"/>
-  <g fill="#ffffff" opacity="0.92">
-    <ellipse cx="238" cy="74" rx="16" ry="11"/><ellipse cx="224" cy="70" rx="11" ry="8"/><ellipse cx="250" cy="80" rx="10" ry="8"/>
-  </g>
-</svg>`;
-
-// 로봇 얼굴(머리) — 로딩·페이월 배너용 (오리지널)
-export const ROBOT_HEAD = `<svg viewBox="0 0 140 130" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="별이" class="robot-head-svg">
-  <defs><linearGradient id="rh" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#7FCDF2"/><stop offset="1" stop-color="#3EA9E0"/></linearGradient></defs>
-  <line x1="70" y1="34" x2="70" y2="16" stroke="#2E90C8" stroke-width="4"/>
-  <circle cx="70" cy="11" r="7" fill="#FFC93C"/>
-  <circle cx="30" cy="78" r="16" fill="#F58A3C"/><circle cx="30" cy="78" r="8" fill="#D96E24"/>
-  <circle cx="110" cy="78" r="16" fill="#F58A3C"/><circle cx="110" cy="78" r="8" fill="#D96E24"/>
-  <rect x="24" y="32" width="92" height="92" rx="30" fill="url(#rh)" stroke="#2E90C8" stroke-width="3"/>
-  <rect x="40" y="50" width="60" height="52" rx="20" fill="#EAF7FF"/>
-  <path d="M50 66 Q59 58 68 66" fill="none" stroke="#F58A3C" stroke-width="4.5" stroke-linecap="round"/>
-  <path d="M72 66 Q81 58 90 66" fill="none" stroke="#F58A3C" stroke-width="4.5" stroke-linecap="round"/>
-  <circle cx="55" cy="82" r="10" fill="#26323a"/><circle cx="58.5" cy="78" r="3.4" fill="#fff"/>
-  <circle cx="85" cy="82" r="10" fill="#26323a"/><circle cx="88.5" cy="78" r="3.4" fill="#fff"/>
-  <circle cx="70" cy="90" r="2.6" fill="#2E90C8"/>
-  <path d="M61 96 Q70 106 79 96 Q70 101 61 96 Z" fill="#B34A3A"/>
-</svg>`;
 
 // 온보딩 관심사 (아이콘 다중선택)
 // 프로필 아바타 후보 — 실제 사진 대신 캐릭터(아동 개인정보 보호)
@@ -222,15 +126,6 @@ export function interestEmojis(interestIds) {
     .filter(Boolean);
 }
 
-// 스플래시 장식 — 하트 + 물감 방울
-export const SPLASH_DECO = `<svg viewBox="0 0 120 90" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="deco-svg">
-  <path d="M78 30 C78 20 92 20 92 32 C92 20 106 20 106 30 C106 42 92 52 92 52 C92 52 78 42 78 30 Z" fill="#FF5A5A"/>
-  <path d="M60 12 C60 5 70 5 70 14 C70 5 80 5 80 12 C80 21 70 28 70 28 C70 28 60 21 60 12 Z" fill="#FF8A8A"/>
-  <path d="M50 40 q6 -14 12 0 q-6 10 -12 0 z" fill="#F5883C"/>
-  <path d="M96 62 q5 -12 10 0 q-5 9 -10 0 z" fill="#F5A83C"/>
-  <circle cx="112" cy="46" r="5" fill="#9AD8D6"/>
-  <circle cx="44" cy="20" r="4" fill="#FFC93C"/>
-</svg>`;
 
 // 밝은 게임풍 하늘 배경 (구름 + 초록 언덕) — 자체 완결형 SVG
 export const KIDS_SKY = `<svg class="sky-svg" viewBox="0 0 400 700" preserveAspectRatio="xMidYMin slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -245,4 +140,21 @@ export const KIDS_SKY = `<svg class="sky-svg" viewBox="0 0 400 700" preserveAspe
   <g fill="#7FC24A">
     <ellipse cx="40" cy="690" rx="120" ry="70"/><ellipse cx="220" cy="700" rx="150" ry="66"/><ellipse cx="380" cy="690" rx="120" ry="72"/>
   </g>
+</svg>`;
+
+// 시작 화면 장식 — 별이 뒤의 달, 구름, 별 (320×320)
+export const SPLASH_DECO = `<svg viewBox="0 0 320 320" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="deco-svg">
+  <defs>
+    <radialGradient id="spMoon" cx=".4" cy=".32" r=".75"><stop offset="0" stop-color="#FFF6D6"/><stop offset=".55" stop-color="#F3E3FB"/><stop offset="1" stop-color="#DCC8F6"/></radialGradient>
+    <linearGradient id="spStar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE48A"/><stop offset="1" stop-color="#FFB733"/></linearGradient>
+  </defs>
+  <circle cx="160" cy="156" r="130" fill="url(#spMoon)"/>
+  <g fill="#fff" opacity=".5"><circle cx="92" cy="96" r="13"/><circle cx="224" cy="78" r="8"/><circle cx="248" cy="196" r="15"/><circle cx="66" cy="186" r="8"/></g>
+  <g fill="#fff"><path d="M12 268 Q10 246 32 246 Q38 226 60 230 Q78 218 92 236 Q116 234 116 256 Q116 272 98 272 H28 Q14 272 12 268Z"/><path d="M206 276 Q204 256 224 256 Q230 236 252 240 Q272 230 284 250 Q308 250 308 268 Q308 282 292 282 H218 Q208 282 206 276Z"/></g>
+  <g fill="url(#spStar)" stroke="#FFC247" stroke-width="5" stroke-linejoin="round">
+    <path d="M44 58 L49 70 L62 71 L52 79 L55 92 L44 85 L33 92 L36 79 L26 71 L39 70Z"/>
+    <path d="M282 88 L286 97 L296 98 L288 104 L291 114 L282 109 L273 114 L276 104 L268 98 L278 97Z"/>
+  </g>
+  <g fill="#B892E0"><circle cx="24" cy="126" r="5"/><circle cx="296" cy="150" r="4"/><circle cx="246" cy="30" r="5"/></g>
+  <g fill="#FFC247"><circle cx="92" cy="26" r="4"/><circle cx="306" cy="208" r="4"/></g>
 </svg>`;

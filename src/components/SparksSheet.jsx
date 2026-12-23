@@ -1,3 +1,4 @@
+import Star from "./Star.jsx";
 import { robotHead } from "../lib/mascot.js";
 import Dialog from "./Dialog.jsx";
 
@@ -22,7 +23,7 @@ export default function SparksSheet({ stars, onGo, onClose }) {
             <small>미션을 하면 별이 쌓여요</small>
           </div>
           <span className="sparks-count">
-            <b>{stars}</b> ⭐
+            <b>{stars}</b> <Star />
           </span>
         </div>
 

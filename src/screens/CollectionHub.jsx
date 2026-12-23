@@ -1,3 +1,5 @@
+import PlaceScene from "../components/PlaceScene.jsx";
+import Star from "../components/Star.jsx";
 import { THEMES, isThemeUnlocked, themePlaceNo } from "../lib/decor.js";
 import { STICKERS } from "../lib/collectibles.js";
 
@@ -20,7 +22,7 @@ export default function CollectionHub({
         <b className="space-title">콜렉션</b>
         <span className="star-badge star3d dark">
           <b>{stars}</b>
-          <span className="star3d-icon">⭐</span>
+          <Star />
         </span>
       </header>
 
@@ -42,43 +44,28 @@ export default function CollectionHub({
                 disabled={!unlocked}
                 onClick={() => unlocked && onOpenTheme(t.id)}
               >
-                <span
-                  className="place-scene"
-                  style={{
-                    background: `linear-gradient(160deg, ${t.bg[0]}, ${t.bg[1]})`,
-                  }}
-                >
-                  <span className="place-objs">
-                    {t.slots.map((s) => (
-                      <i key={s.id}>
-                        {placed[s.id] != null ? s.options[placed[s.id]] : ""}
-                      </i>
-                    ))}
-                  </span>
-
+                <PlaceScene theme={t} placed={placed} className="place-scene">
                   {!unlocked && (
                     <span className="place-lock">
                       <span className="place-lock-icon">🔒</span>
                     </span>
                   )}
-
-                  {unlocked && !done && (
-                    <span className="place-progress">
-                      <i style={{ width: `${total ? (filled / total) * 100 : 0}%` }} />
-                      <b>
-                        {filled}/{total}
-                      </b>
-                    </span>
-                  )}
-
-                  {done && (
-                    <>
-                      <span className="place-done">✓ 완성!</span>
-                      <span className="place-view">보기</span>
-                    </>
-                  )}
-                </span>
+                </PlaceScene>
               </button>
+              {unlocked && !done && (
+                <span className="place-progress">
+                  <i style={{ width: `${total ? (filled / total) * 100 : 0}%` }} />
+                  <b>
+                    {filled}/{total}
+                  </b>
+                </span>
+              )}
+              {done && (
+                <button className="place-foot" onClick={() => onOpenTheme(t.id)}>
+                  <span className="place-done">✓ 완성!</span>
+                  <span className="place-view">보기</span>
+                </button>
+              )}
               {!unlocked && (
                 <p className="place-hint">이전 장소를 완성하면 열려요</p>
               )}
@@ -89,7 +76,7 @@ export default function CollectionHub({
         {/* 스티커 앨범 */}
         <button className="space-stickers" onClick={onStickers}>
           <div className="colhub-stk-top">
-            <b>🪄 모은 스티커</b>
+            <b>모은 스티커</b>
             <span className="colhub-stk-count">
               {gotCount}/{STICKERS.length}
             </span>

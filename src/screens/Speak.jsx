@@ -3,6 +3,7 @@ import { robotMascot, robotHead } from "../lib/mascot.js";
 import { useSpeech } from "../lib/useSpeech.js";
 import { streamChat } from "../lib/streamChat.js";
 import { createSentenceReader } from "../lib/sentenceReader.js";
+import Icon from "../components/Icon.jsx";
 import Dialog from "../components/Dialog.jsx";
 
 // 음성 목소리 프리셋 (브라우저 TTS의 pitch/rate로 개성 부여)
@@ -11,6 +12,15 @@ export const VOICES = [
   { id: "echo", name: "부엉이", emoji: "🦉", desc: "차분하고 다정한 목소리", pitch: 0.9, rate: 0.95 },
   { id: "coral", name: "코랄", emoji: "🧭", desc: "명랑하고 활기찬 목소리", pitch: 1.3, rate: 1.06 },
 ];
+
+// 목소리 목록의 얼굴. "별이"는 화면의 별이와 같은 얼굴이어야 한다.
+export function VoiceFace({ voice }) {
+  return voice.name === "별이" ? (
+    <span className="vo-emoji" dangerouslySetInnerHTML={{ __html: robotHead("happy") }} />
+  ) : (
+    <span className="vo-emoji">{voice.emoji}</span>
+  );
+}
 
 // 목소리 설정을 입힌 읽기 한 덩어리
 function utterance(text, voiceId) {
@@ -464,7 +474,7 @@ export default function Speak({
       <section className="chat-screen session speak-text px">
         <header className="header">
           <button className="back-btn" onClick={onBack} aria-label="뒤로">
-            ←
+            <Icon name="back" />
           </button>
           <div className="header-star">
             <span
@@ -548,7 +558,7 @@ export default function Speak({
             aria-label="음성 대화로 전환"
             title="음성 대화로 전환"
           >
-            🎤
+            <Icon name="mic" size={24} />
           </button>
           <input
             ref={inputRef}
@@ -587,7 +597,7 @@ export default function Speak({
           ‹ 뒤로
         </button>
         <button className="voice-pick" onClick={() => setPickerOpen(true)}>
-          {curVoice.emoji} 목소리 고르기
+          목소리 고르기
         </button>
       </header>
 
@@ -735,7 +745,7 @@ export default function Speak({
                     sayOnce("안녕! 나랑 이야기하자.", v.id);
                   }}
                 >
-                  <span className="vo-emoji">{v.emoji}</span>
+                  <VoiceFace voice={v} />
                   <span className="vo-body">
                     <b>{v.name}</b>
                     <small>{v.desc}</small>

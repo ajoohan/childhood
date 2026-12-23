@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import Icon from "../components/Icon.jsx";
 import { INTERESTS, SPLASH_DECO } from "../lib/data.js";
 import { robotHead } from "../lib/mascot.js";
 import GateDialog from "../components/GateDialog.jsx";
@@ -273,7 +274,7 @@ export default function Onboarding({ onDone, onCancel, needPin = false, accountE
           aria-label="뒤로"
           style={{ visibility: step === "name" && !onCancel ? "hidden" : "visible" }}
         >
-          ‹
+          <Icon name="back" size={26} />
         </button>
         <div className="ob-progress">
           <i style={{ width: `${progress * 100}%` }} />
@@ -401,7 +402,7 @@ export default function Onboarding({ onDone, onCancel, needPin = false, accountE
                   text: "부모 화면에서 사용 현황과 안전 알림을 확인해요",
                 },
                 {
-                  icon: "🎙️",
+                  icon: "🔏",
                   text: "개인정보 최소 수집, 부모 인증 게이트, 콘텐츠 필터 상시 작동",
                 },
               ].map((c, i) => (

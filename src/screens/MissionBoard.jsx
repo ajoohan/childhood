@@ -4,6 +4,8 @@ import { streamChat } from "../lib/streamChat.js";
 import { useSpeech } from "../lib/useSpeech.js";
 import { robotMascot, robotHead } from "../lib/mascot.js";
 import Confetti from "../components/Confetti.jsx";
+import Icon from "../components/Icon.jsx";
+import Star from "../components/Star.jsx";
 import Dialog from "../components/Dialog.jsx";
 import { aYa } from "../lib/josa.js";
 
@@ -181,11 +183,11 @@ export default function MissionBoard({
           }}
         />
         <div>
-          <b>🎯 오늘의 미션</b>
+          <b>오늘의 미션</b>
           <small>{name ? `${aYa(name)}, 오늘도 도전!` : "오늘도 도전해 볼까?"}</small>
         </div>
         <span className="mb-balance">
-          <b>{rewards.balance}</b> ⭐
+          <b>{rewards.balance}</b> <Star />
         </span>
       </header>
 
@@ -317,7 +319,7 @@ export default function MissionBoard({
                         onClick={speech.toggle}
                         aria-label={speech.listening ? "그만 듣기" : "말로 대답하기"}
                       >
-                        🎤
+                        <Icon name="mic" size={24} />
                       </button>
                     )}
                   </div>
@@ -365,7 +367,7 @@ export default function MissionBoard({
             ) : (
               <>
                 <div className="star-burst">
-                  <span className="mm-star">⭐</span>
+                  <Star className="mm-star" size={64} />
                   {Array.from({ length: 8 }).map((_, i) => (
                     <i key={i} className="sb" style={{ "--a": `${i * 45}deg` }} />
                   ))}
@@ -386,7 +388,7 @@ export default function MissionBoard({
             <div className="chest-reveal">
               <span className="chest-reveal-box">🎁</span>
               <span className="chest-reveal-prize">
-                {chestReward.type === "star" ? "⭐" : chestReward.emoji}
+                {chestReward.type === "star" ? <Star size={64} /> : chestReward.emoji}
               </span>
             </div>
             <h2>

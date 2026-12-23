@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Icon from "../components/Icon.jsx";
 import { SAFETY_LABEL, INTERESTS, AVATARS } from "../lib/data.js";
 import { MISSION_EMOJIS } from "../lib/missions.js";
 import { iGa } from "../lib/josa.js";
@@ -113,7 +114,7 @@ export default function ParentZone({
     <section className="guard-screen px">
       <header className="top-bar">
         <button className="back-btn" onClick={onBack} aria-label="닫기">
-          ←
+          <Icon name="back" />
         </button>
         <div className="logo">부모 존</div>
         <button className="settings-btn" onClick={onSettings} aria-label="설정">

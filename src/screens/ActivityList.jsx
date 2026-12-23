@@ -1,3 +1,4 @@
+import Icon from "../components/Icon.jsx";
 import AssetImg from "../components/AssetImg.jsx";
 
 // 카테고리 안의 활동 목록 (연령 모드에 맞는 활동만 노출)
@@ -10,7 +11,7 @@ export default function ActivityList({ category, activities, ageMode, onBack, on
     <section className="activity-list px">
       <header className="sub-top">
         <button className="back-btn" onClick={onBack} aria-label="뒤로">
-          ←
+          <Icon name="back" />
         </button>
         <div className="sub-title">
           <span className="sub-emoji">{category.emoji}</span>

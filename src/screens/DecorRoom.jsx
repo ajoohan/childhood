@@ -8,6 +8,8 @@ import {
 } from "../lib/decor.js";
 import { robotHead } from "../lib/mascot.js";
 import Confetti from "../components/Confetti.jsx";
+import PlaceScene, { spotStyle } from "../components/PlaceScene.jsx";
+import Star from "../components/Star.jsx";
 import Dialog from "../components/Dialog.jsx";
 import { eulReul } from "../lib/josa.js";
 
@@ -58,7 +60,7 @@ export default function DecorRoom({
           ‹ 뒤로
         </button>
         <span className={`decor-balance ${spending ? "spending" : ""}`}>
-          <b>{balance}</b> ⭐
+          <b>{balance}</b> <Star />
         </span>
         {/* 별이 날아가며 소진되는 연출 (완성 순간에만) */}
         {spending && (
@@ -93,10 +95,7 @@ export default function DecorRoom({
         {themePlaceNo(theme.id)}번 장소 · {theme.name}
       </div>
 
-      <div
-        className="decor-stage"
-        style={{ background: `linear-gradient(160deg, ${theme.bg[0]}, ${theme.bg[1]})` }}
-      >
+      <PlaceScene theme={theme} className="decor-stage" showObjs={false}>
         {/* 잠긴 장소 — 이전 장소를 완성해야 열림 (순차 해금) */}
         {!unlocked && (
           <div className="decor-lock">
@@ -108,13 +107,15 @@ export default function DecorRoom({
             </p>
           </div>
         )}
-        <div className={`decor-grid ${unlocked ? "" : "blur"}`}>
+        <span className={`decor-grid ${unlocked ? "" : "blur"}`}>
           {theme.slots.map((slot) => {
             const idx = placed[slot.id];
             const isFilled = idx != null;
             return (
               <button
                 key={slot.id}
+                style={spotStyle(theme.id, slot.id)}
+                aria-label={isFilled ? `${slot.name} 바꾸기` : `${slot.name} 놓기`}
                 className={`decor-slot ${isFilled ? "filled" : ""}`}
                 disabled={!unlocked}
                 onClick={() => unlocked && !alreadyDone && setChoosing(slot)}
@@ -130,8 +131,8 @@ export default function DecorRoom({
               </button>
             );
           })}
-        </div>
-      </div>
+        </span>
+      </PlaceScene>
 
       {/* 완성하기 — 채운 뒤 누르면 별이 소진되며 콜렉션 완성 */}
       {!unlocked ? (
@@ -190,22 +191,12 @@ export default function DecorRoom({
       {celebrate && (
         <Dialog onClose={() => setCelebrate(null)} label="꾸미기 완성" className="celebrate" effect={<Confetti count={90} />}>
             <div className="celebrate-frame">
-              <div
-                className="celebrate-scene"
-                style={{
-                  background: `linear-gradient(160deg, ${celebrate.theme.bg[0]}, ${celebrate.theme.bg[1]})`,
-                }}
-              >
+              <PlaceScene theme={celebrate.theme} placed={celebrate.placed} className="celebrate-scene">
                 <span
                   className="celebrate-robot"
                   dangerouslySetInnerHTML={{ __html: robotHead("excited") }}
                 />
-                <div className="celebrate-objs">
-                  {celebrate.theme.slots.map((s) => (
-                    <span key={s.id}>{s.options[celebrate.placed[s.id]]}</span>
-                  ))}
-                </div>
-              </div>
+              </PlaceScene>
               <div className="celebrate-cap">{celebrate.theme.name} 완성! 📸</div>
             </div>
             <h2>축하해요! 🎉</h2>

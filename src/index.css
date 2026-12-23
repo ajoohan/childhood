@@ -2563,7 +2563,6 @@ body {
   gap: 8px;
 }
 .celebrate-robot { width: 84px; }
-.celebrate-objs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; font-size: 26px; }
 .celebrate-cap {
   margin-top: 10px;
   font-family: inherit;

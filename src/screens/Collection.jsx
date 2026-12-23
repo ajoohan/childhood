@@ -1,3 +1,5 @@
+import AssetImg from "../components/AssetImg.jsx";
+import Star from "../components/Star.jsx";
 import { JournalSkeleton } from "../components/Skeleton.jsx";
 import { userMsgCount, lastTime } from "../lib/store.js";
 
@@ -41,11 +43,11 @@ export default function Collection({ activities, histories, name, stars, onPick,
           </button>
         )}
         <div className="jhd-title">
-          <b>📔 {title}</b>
+          <b>{title}</b>
           <small>했던 활동이 사진처럼 쌓여요</small>
         </div>
         <span className="star-badge">
-          <b>{stars}</b> ⭐
+          <b>{stars}</b> <Star />
         </span>
       </header>
 
@@ -77,6 +79,7 @@ export default function Collection({ activities, histories, name, stars, onPick,
                     }}
                   >
                     <span className="polaroid-emoji">{a.emoji}</span>
+                    <AssetImg className="polaroid-img" src={`/img/act-${a.id}.png`} />
                     <span className="polaroid-count">{n}</span>
                   </span>
                   <span className="polaroid-cap">{a.title}</span>

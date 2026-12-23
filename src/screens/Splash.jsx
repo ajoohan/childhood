@@ -1,6 +1,7 @@
-import { SPLASH_ROBOT, SPLASH_DECO } from "../lib/data.js";
+import { SPLASH_DECO } from "../lib/data.js";
+import { robotMascot } from "../lib/mascot.js";
 
-// 시작 화면(스플래시) — 참고 톤: 크림/피치 배경 + 파란 로봇 마스코트
+// 시작 화면(스플래시) — 참고 톤: 홈·채팅 시안과 같은 라벤더 톤 + 별이
 export default function Splash({ onStart, onParent }) {
   return (
     <section className="splash px">
@@ -9,10 +10,9 @@ export default function Splash({ onStart, onParent }) {
           className="splash-deco"
           dangerouslySetInnerHTML={{ __html: SPLASH_DECO }}
         />
-        <div className="splash-card" />
         <span
           className="splash-robot"
-          dangerouslySetInnerHTML={{ __html: SPLASH_ROBOT }}
+          dangerouslySetInnerHTML={{ __html: robotMascot("happy") }}
         />
       </div>
 
@@ -24,13 +24,13 @@ export default function Splash({ onStart, onParent }) {
         <p>
           광고 없이 안전하게,
           <br />
-          호기심을 키우는 즐거운 배움 ✨
+          호기심을 키우는 즐거운 배움
         </p>
       </div>
 
       <div className="splash-actions">
         <button className="splash-primary game-go" onClick={onStart}>
-          ▶ 시작하기
+          시작하기
         </button>
         <button className="splash-secondary" onClick={onParent}>
           부모님이신가요? 부모 존 열기

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { VOICES } from "./Speak.jsx";
+import Icon from "../components/Icon.jsx";
+import { VOICES, VoiceFace } from "./Speak.jsx";
 import { MODE_LABEL } from "../lib/age.js";
 
 // 설정 화면 — 부모 존 안(성인 인증 뒤)에서 앱 환경설정을 모아 관리한다.
@@ -75,7 +76,7 @@ export default function Settings({
     <section className="guard-screen px">
       <header className="top-bar">
         <button className="back-btn" onClick={onBack} aria-label="뒤로">
-          ←
+          <Icon name="back" />
         </button>
         <div className="logo">설정</div>
       </header>
@@ -139,7 +140,7 @@ export default function Settings({
                 className={`voice-opt ${settings.voice === v.id ? "on" : ""}`}
                 onClick={() => onSetVoice(v.id)}
               >
-                <span className="vo-emoji">{v.emoji}</span>
+                <VoiceFace voice={v} />
                 <span className="vo-body">
                   <b>{v.name}</b>
                   <small>{v.desc}</small>

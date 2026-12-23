@@ -56,7 +56,7 @@ test("꾸미기: 완성 연출 중 다른 테마 탭을 눌러도 축하 화면�
   assert.match(text, /방/, text);
   assert.doesNotMatch(text, /우주선/, "다른 테마로 축하했다");
   assert.match(text, new RegExp(`별 ${27 - saved.rewards.balance}개`), "실제로 쓴 별 수와 다르다");
-  const objs = await page.$$eval(".celebrate-objs span", (els) => els.map((e) => e.textContent.trim()));
+  const objs = await page.$$eval(".celebrate-scene .scene-obj", (els) => els.map((e) => e.textContent.trim()));
   assert.ok(objs.length > 0 && objs.every(Boolean), `완성한 방의 물건이 비어 있다: ${JSON.stringify(objs)}`);
   await page.close();
 });

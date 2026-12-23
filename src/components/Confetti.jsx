@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 
-const COLORS = ["#FF7A3D", "#37E6FF", "#A46BFF", "#FF5CC8", "#FFC93C", "#6EE7A0"];
+const COLORS = ["#FFC93C", "#A585E0", "#FF9CC2", "#7FD1F0", "#8ADBB8", "#FFA66B"];
 
 // 완료 축하용 컨페티 — 라이브러리 없이 CSS 파티클. 부모가 마운트/언마운트로 제어.
 export default function Confetti({ count = 70 }) {
