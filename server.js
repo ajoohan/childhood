@@ -719,6 +719,55 @@ app.post(
   })
 );
 
+// 로그인한 부모의 아이면 하루 횟수를 계정에서도 센다(기기를 바꿔 제한을 피하지 못하게).
+// 부모의 토큰을 그대로 붙여 count_message(supabase/migrations/0002)를 부른다 — 토큰 확인은 Supabase가 하고, 비밀 키는 쓰지 않는다.
+// 로그인하지 않았거나, 토큰이 틀렸거나, 계정 서버가 답하지 않으면 null: 기기의 제한과 IP별 상한만 적용하고 대화는 이어 간다.
+const ACCOUNT_TIMEOUT_MS = 3000;
+async function countForAccount(req, signal) {
+  const bearer = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/.exec(req.get("authorization") || "");
+  if (!ACCOUNTS || !bearer) return null;
+  const kid = typeof req.body?.kid === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(req.body.kid) ? req.body.kid : "other";
+  try {
+    const r = await fetch(`${ACCOUNTS.url}/rest/v1/rpc/count_message`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: ACCOUNTS.key, Authorization: `Bearer ${bearer[1]}` },
+      body: JSON.stringify({ kid }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(ACCOUNT_TIMEOUT_MS)]),
+    });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (e) {
+    if (!signal.aborted) console.error("account usage:", e.message);
+    return null;
+  }
+}
+
+// 답 만들기를 시작하되, pipe()로 내보내기 전까지는 받은 조각을 모아만 둔다.
+// 안전 분류를 기다린 뒤에 시작하면 첫 글자가 분류 시간만큼 늦어져서, 분류와 동시에 시작한다. 분류가 안전하다고
+// 하면 모아 둔 것부터 내보내고, 아니면 abort()로 버리고 안전 안내를 붙여 다시 만든다(그때만 토큰이 조금 더 든다).
+function startAnswer(params, signal) {
+  const own = new AbortController();
+  const held = [];
+  let send = (delta) => held.push(delta);
+  const stream = client.messages.stream(params, { signal: AbortSignal.any([signal, own.signal]) });
+  stream.on("text", (delta) => send(delta));
+  // 버린 답의 실패(중단 오류)가 처리되지 않은 거부로 남지 않게 결과를 값으로 바꿔 둔다.
+  const settled = stream.finalMessage().then(
+    (message) => ({ message }),
+    (error) => ({ error })
+  );
+  return {
+    abort: () => own.abort(),
+    async pipe(write) {
+      held.splice(0).forEach(write);
+      send = write;
+      const { message, error } = await settled;
+      if (error) throw error;
+      return message;
+    },
+  };
+}
+
 app.post("/api/chat", rateLimit, handle(async (req, res) => {
   const messages = sanitizeMessages(req.body?.messages);
   if (!messages) {
@@ -738,20 +787,44 @@ app.post("/api/chat", rateLimit, handle(async (req, res) => {
   });
 
   const lastUserText = messages[messages.length - 1].content;
-  const category = await classifySafety(lastUserText, {
-    signal: upstream.signal,
-    context: messages.slice(0, -1),
+  const params = (msgs) => ({
+    model: CHAT_MODEL,
+    max_tokens: activityId === MISSION_CHECK || activityId === MORNING_GREET ? MISSION_CHECK_MAX_TOKENS : 2048,
+    output_config: { effort: "low" },
+    system: systemPromptFor(activityId, persona, { missionTitle }),
+    messages: msgs,
   });
+
+  // 분류와 답 만들기를 동시에 시작한다. 분류 결과가 나오기 전에는 아이에게 한 글자도 보내지 않는다.
+  let answer = startAnswer(params(messages), upstream.signal);
+  const [category, usage] = await Promise.all([
+    classifySafety(lastUserText, { signal: upstream.signal, context: messages.slice(0, -1) }),
+    countForAccount(req, upstream.signal),
+  ]);
   if (upstream.signal.aborted) return;
+  if (usage?.allowed === false) {
+    answer.abort();
+    return res.status(429).json({
+      error: `오늘은 이야기를 ${usage.limit}번이나 나눴대! 오늘은 여기까지 하고 내일 또 만나자 😊`,
+      // 제한에 걸렸어도 위기 신호는 부모 화면에 남긴다.
+      ...(category !== "safe" ? { safety: category } : {}),
+    });
+  }
   if (category !== "safe") {
     console.log(`[safety] flagged category=${category}`);
-    messages[messages.length - 1] = {
-      role: "user",
-      content: [
-        { type: "text", text: lastUserText },
-        { type: "text", text: SAFETY_GUIDANCE[category] },
-      ],
-    };
+    answer.abort();
+    // 앞 요청이 아직 읽고 있을 수 있는 배열을 고치지 않고 새로 만든다.
+    const guided = [
+      ...messages.slice(0, -1),
+      {
+        role: "user",
+        content: [
+          { type: "text", text: lastUserText },
+          { type: "text", text: SAFETY_GUIDANCE[category] },
+        ],
+      },
+    ];
+    answer = startAnswer(params(guided), upstream.signal);
   }
 
   res.setHeader("Content-Type", "text/event-stream");
@@ -764,22 +837,9 @@ app.post("/api/chat", rateLimit, handle(async (req, res) => {
   }
 
   try {
-    const stream = client.messages.stream(
-      {
-        model: CHAT_MODEL,
-        max_tokens: activityId === MISSION_CHECK || activityId === MORNING_GREET ? MISSION_CHECK_MAX_TOKENS : 2048,
-        output_config: { effort: "low" },
-        system: systemPromptFor(activityId, persona, { missionTitle }),
-        messages,
-      },
-      { signal: upstream.signal }
-    );
-
-    stream.on("text", (delta) => {
+    const finalMessage = await answer.pipe((delta) => {
       res.write(`data: ${JSON.stringify({ text: delta })}\n\n`);
     });
-
-    const finalMessage = await stream.finalMessage();
 
     if (finalMessage.stop_reason === "refusal") {
       // 모델이 답하다가 스스로 멈췄다. 이미 보낸 일부 문장은 화면과 기록에서 지우고 안내 문구로 바꾼다

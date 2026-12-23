@@ -4989,3 +4989,6 @@ input, textarea { word-break: normal; }
 .mission-modal.praise.gentle h2 { color: #7C59BA; }
 .mm-gentle-star { display: block; margin-top: 8px; font-size: 13px; color: #8B7FA3; }
 .voice-retry { margin: 12px auto 0; display: block; min-height: 44px; padding: 0 20px; border: none; border-radius: 22px; background: #7C59BA; color: #fff; font: inherit; font-weight: 700; }
+.ob-account { display: block; margin: 18px auto 0; min-height: 44px; }
+/* 계정 카드의 버튼 줄: 좁은 휴대폰에서 버튼이 카드 밖으로 나가지 않게 줄을 바꾼다 */
+.acct-card .set-pin-actions { flex-wrap: wrap; }

@@ -19,13 +19,14 @@ import StickerBook from "./screens/StickerBook.jsx";
 import { INTERESTS, AVATARS } from "./lib/data.js";
 import { sparkleBurst } from "./lib/fx.js";
 import { sfx, setSfxEnabled } from "./lib/sfx.js";
-import { earnedBadges, drawSticker } from "./lib/collectibles.js";
+import { withEarnedBadges, drawSticker } from "./lib/collectibles.js";
 import { REWARD, isAllClear, openTreasure } from "./lib/missions.js";
 import {
   loadStore,
   persistChecked,
   changedElsewhere,
   STORE_KEY_NAME,
+  replaceStore,
   rollDay,
   todayKey,
   emptyKid,
@@ -33,8 +34,20 @@ import {
   MAX_STORED_MESSAGES,
 } from "./lib/store.js";
 import { adaptActivities, ageModeForProfile, computeAge } from "./lib/age.js";
-import { configureAccounts, scrubAuthHash } from "./lib/account.js";
-import AccountPanel from "./screens/AccountPanel.jsx";
+import {
+  accountsEnabled,
+  configureAccounts,
+  getSession,
+  hasStoredLogin,
+  resetEmail,
+  scrubAuthHash,
+  sendLoginCode,
+  verifyLoginCode,
+} from "./lib/account.js";
+import { autoSave, autoSaveOn, writeSync } from "./lib/accountSync.js";
+import { applySnapshot, buildSnapshot } from "./lib/snapshot.js";
+import { setChatIdentity } from "./lib/streamChat.js";
+import AccountPanel, { explainAccountError } from "./screens/AccountPanel.jsx";
 
 // 메일의 링크로 들어온 경우 주소에 실린 로그인 정보를 쓰지 않고 지운다(로그인은 6자리 코드로만 한다).
 try {
@@ -48,6 +61,16 @@ const APP_VERSION = "0.2.0";
 // 스플래시는 "앱 구동 시 1회"만 노출. 모듈 스코프라 리마운트/HMR에는 유지되고,
 // 페이지(앱)를 완전히 재시작하면 모듈이 새로 로드되어 다시 false → 스플래시 재노출.
 let splashSeen = false;
+
+const AUTO_SAVE_MS = 15_000; // 마지막 변경 뒤 이만큼 조용하면 계정에 올린다
+
+// PIN을 잊었을 때: 이 기기에 부모 계정이 로그인돼 있으면 부모 메일로만 다시 정한다.
+const emailReset = {
+  email: resetEmail,
+  send: sendLoginCode,
+  verify: verifyLoginCode,
+  explain: explainAccountError,
+};
 
 export default function App() {
   const [data, setData] = useState({ categories: [], activities: [] });
@@ -130,22 +153,49 @@ export default function App() {
     rewards,
     parentMissions,
     decor,
-    badges,
+    // 방금 달성한 배지까지 같은 저장에 담는다. 나중에 따로 저장하면, 그 사이 새로 읽은 다른 창이 배지를 먼저 계산해
+    // 저장하고, 그 저장 때문에 아이가 채팅 중인 이 창이 새로고침돼 답이 사라졌다.
+    badges: withEarnedBadges(badges, { profile, histories, rewards, decor, stickers }),
     stickers,
   });
 
+  const buildStore = () => ({ settings, activeKid, kids: { ...kids, [activeKid]: kidSnapshot() } });
+
   useEffect(() => {
-    setStorageIssue(
-      (() => {
-        const r = persistChecked({
-          settings,
-          activeKid,
-          kids: { ...kids, [activeKid]: kidSnapshot() },
-        });
-        return r === "ok" ? null : r;
-      })()
-    );
+    const r = persistChecked(buildStore());
+    setStorageIssue(r === "ok" ? null : r);
   }, [histories, safety, notices, settings, profile, rewards, parentMissions, decor, badges, stickers, activeKid, kids]);
+
+  // 계정 자동 저장(부모가 이 기기에서 한 번 저장하거나 불러온 뒤부터). 바뀌고 잠시 조용하면 올리고, 앱이 가려지면 바로 올린다.
+  // 부모 화면이 열린 동안에는 쉰다 — 부모가 직접 저장·불러오기 하는 것과 겹치지 않게.
+  const storeRef = useRef(null);
+  storeRef.current = buildStore;
+  const autoSaveReady = dataStatus === "ready" && zone !== "parent" && profile.onboarded && storageIssue !== "conflict";
+  useEffect(() => {
+    if (!autoSaveReady || !autoSaveOn()) return;
+    const t = setTimeout(() => autoSave(storeRef.current()), AUTO_SAVE_MS);
+    return () => clearTimeout(t);
+  }, [autoSaveReady, settings, profile, rewards, parentMissions, decor, badges, stickers, activeKid, kids]);
+  useEffect(() => {
+    if (!autoSaveReady) return;
+    const onHide = () => {
+      if (document.visibilityState === "hidden" && autoSaveOn()) autoSave(storeRef.current());
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, [autoSaveReady]);
+
+  // 로그인한 부모의 아이면 대화 요청에 누구인지 붙인다(서버가 하루 횟수를 모든 기기에서 함께 센다).
+  const kidRef = useRef(activeKid);
+  kidRef.current = activeKid;
+  useEffect(() => {
+    setChatIdentity(async () => {
+      if (!accountsEnabled() || !hasStoredLogin()) return null;
+      const s = await getSession();
+      return s ? { token: s.access_token, kid: kidRef.current } : null;
+    });
+    return () => setChatIdentity(null);
+  }, []);
 
   // 앱을 연 채로(홈 화면 앱을 밤새 두는 등) 날짜가 바뀌면 미션·출석을 새로 연다. 지금까지는 기록을
   // 쓰는 동작이 있어야만 날짜가 넘어가서, 아침에도 어제의 "완료 ✓"가 그대로 보였다.
@@ -275,18 +325,7 @@ export default function App() {
 
   // 새로 달성한 배지 자동 잠금 해제
   useEffect(() => {
-    const met = earnedBadges({ profile, histories, rewards, decor, stickers });
-    setBadges((prev) => {
-      const set = new Set(prev);
-      let changed = false;
-      met.forEach((id) => {
-        if (!set.has(id)) {
-          set.add(id);
-          changed = true;
-        }
-      });
-      return changed ? Array.from(set) : prev;
-    });
+    setBadges((prev) => withEarnedBadges(prev, { profile, histories, rewards, decor, stickers }));
   }, [profile, histories, rewards, decor, stickers]);
 
   // 미션 완료 → 별 지급 + 올클리어 보너스 (기획서 3장 밸런싱)
@@ -496,11 +535,15 @@ export default function App() {
   const pinGate = pinOpen ? (
     <PinGate
       savedPin={settings.pin}
+      // 활동 목록을 아직 못 받았어도 로그인 기록이 있으면 메일 확인을 요구한다(연결을 끊어 계산 문제로 돌아가지 못하게).
+      emailReset={(dataStatus !== "ready" || data.features?.accounts) && hasStoredLogin() ? emailReset : null}
       onSetPin={(pin, meta) => {
         viaForgotRef.current = !!meta?.viaForgot;
         // PIN이 없는 상태에서 새로 정할 때는 남아 있던 재설정 경고를 지우지 않는다(계산 문제로 연 사람이 잠금을 풀고
         // 다시 정하는 식으로 경고를 지울 수 있었다). 경고는 PIN으로 연 설정 화면에서만 지워진다.
-        setSettings((s) => ({ ...s, pin, pinResetAt: meta?.viaForgot ? new Date().toISOString() : s.pinResetAt || null }));
+        // 부모 메일로 확인하고 정한 것은 부모이므로 경고를 지운다.
+        const at = meta?.viaForgot ? new Date().toISOString() : null;
+        setSettings((s) => ({ ...s, pin, pinResetAt: meta?.viaEmail ? null : at || s.pinResetAt || null }));
       }}
       onUnlock={() => {
         setPinOpen(false);
@@ -600,6 +643,19 @@ export default function App() {
           needPin={!settings.pin}
           onDone={completeOnboarding}
           onCancel={returnTo ? () => cancelAddKid(returnTo) : undefined}
+          accountEntry={
+            // 아이가 아직 없는 새 기기에서만(형제를 추가하는 중에는 이미 부모 화면에서 할 수 있다)
+            data.features?.accounts && !returnTo
+              ? (onStart) => <AccountPanel buildStore={buildStore} onStart={onStart} />
+              : null
+          }
+          onRestore={({ user, rev, data: saved }, pin) => {
+            const next = applySnapshot(buildStore(), saved);
+            next.settings = { ...next.settings, pin, pinResetAt: null };
+            replaceStore(next);
+            writeSync(user, rev, buildSnapshot(next));
+            window.location.reload();
+          }}
         />
       </div>
     );
@@ -783,7 +839,7 @@ export default function App() {
             storageIssue={storageIssue}
             accountPanel={
               data.features?.accounts ? (
-                <AccountPanel buildStore={() => ({ settings, activeKid, kids: { ...kids, [activeKid]: kidSnapshot() } })} />
+                <AccountPanel buildStore={buildStore} />
               ) : null
             }
             profile={profile}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { robotMascot, robotHead } from "../lib/mascot.js";
 import { useSpeech } from "../lib/useSpeech.js";
 import { streamChat } from "../lib/streamChat.js";
+import { createSentenceReader } from "../lib/sentenceReader.js";
 import Dialog from "../components/Dialog.jsx";
 
 // 음성 목소리 프리셋 (브라우저 TTS의 pitch/rate로 개성 부여)
@@ -11,35 +12,22 @@ export const VOICES = [
   { id: "coral", name: "코랄", emoji: "🧭", desc: "명랑하고 활기찬 목소리", pitch: 1.3, rate: 1.06 },
 ];
 
-// 말하기 + 자막(캡션). onBoundary(charIndex)로 지금 읽는 위치를 알려 가라오케 자막을 만든다.
-function speak(text, voiceId, { onBoundary, onEnd } = {}) {
+// 목소리 설정을 입힌 읽기 한 덩어리
+function utterance(text, voiceId) {
+  const v = VOICES.find((x) => x.id === voiceId) || VOICES[0];
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "ko-KR";
+  u.pitch = v.pitch;
+  u.rate = v.rate;
+  return u;
+}
+
+// 짧은 말 한 번(목소리 미리 듣기)
+function sayOnce(text, voiceId) {
   try {
-    const synth = window.speechSynthesis;
-    if (!synth) return onEnd && onEnd();
-    const v = VOICES.find((x) => x.id === voiceId) || VOICES[0];
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "ko-KR";
-    u.pitch = v.pitch;
-    u.rate = v.rate;
-    if (onBoundary)
-      u.onboundary = (e) => onBoundary(typeof e.charIndex === "number" ? e.charIndex : 0);
-    // onend만 걸면 합성 실패(interrupted, synthesis-failed)에서 콜백이 오지
-    // 않아 화면이 "이야기하는 중"에 갇힌다. onerror도 같은 종료로 처리한다.
-    if (onEnd) {
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        onEnd();
-      };
-      u.onend = finish;
-      u.onerror = finish;
-    }
-    synth.cancel();
-    synth.speak(u);
-  } catch {
-    onEnd && onEnd();
-  }
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance(text, voiceId));
+  } catch {}
 }
 
 function Bubble({ role, children, typing, expr = "happy" }) {
@@ -98,6 +86,8 @@ export default function Speak({
   const recRef = useRef(null);
   const micRef = useRef(null); // 서버 받아쓰기용 녹음 스트림 (나갈 때 반드시 끈다)
   const abortRef = useRef(null); // 진행 중인 /api/chat 요청
+  const inFlightRef = useRef(false); // 답을 아직 받는 중인가
+  const readerRef = useRef(null); // 답을 문장마다 읽어 주는 중이면 그 읽기 도구
   const aliveRef = useRef(true);
   const chatRef = useRef(null);
   const inputRef = useRef(null);
@@ -122,6 +112,7 @@ export default function Speak({
       try {
         abortRef.current && abortRef.current.abort();
       } catch {}
+      readerRef.current?.cancel();
       try {
         window.speechSynthesis && window.speechSynthesis.cancel();
       } catch {}
@@ -141,11 +132,21 @@ export default function Speak({
       chatRef.current.scrollTop = chatRef.current.scrollHeight;
   }, [history, streaming, notice, mode]);
 
-  // 모드 전환 시 진행 중인 음성 출력 정리
-  function switchMode(next) {
+  // 읽어 주던 것을 멈춘다. 답을 다 받은 뒤였다면 다음 말을 할 수 있게 풀고, 아직 받는 중이면 converse가 끝날 때 풀린다
+  // (받는 중에 풀면 아이가 또 말해 두 요청이 겹친다).
+  function stopReading() {
+    const reading = !!readerRef.current;
+    readerRef.current?.cancel();
+    readerRef.current = null;
     try {
       window.speechSynthesis && window.speechSynthesis.cancel();
     } catch {}
+    if (reading && !inFlightRef.current) busyRef.current = false;
+  }
+
+  // 모드 전환 시 진행 중인 음성 출력 정리
+  function switchMode(next) {
+    stopReading();
     if (speech.listening) speech.toggle();
     // 녹음(서버 받아쓰기) 중이면 마이크를 끄고 녹음은 버린다. 글자 모드에는 끌 버튼이 없어 마이크가 계속 켜져 있었다.
     try {
@@ -280,6 +281,44 @@ export default function Speak({
     let acc = "";
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    inFlightRef.current = true;
+
+    // 음성 모드 + 스피커 켜짐이면 문장이 끝날 때마다 바로 읽기 시작한다(자막 동기화). 답을 다 기다리지 않는다.
+    // 소리를 끄거나 글자 모드로 바꾸면 stopReading이 readerRef를 비우고, 그 답은 더 읽지 않는다.
+    // 기다리는 사이에 소리를 켜면 그때부터 읽는다.
+    const synth = window.speechSynthesis;
+    let reader = null;
+    const openReader = () => {
+      if (reader || !synth || modeRef.current !== "voice" || !speakerRef.current) return;
+      try {
+        synth.cancel();
+      } catch {}
+      setCapIdx(0);
+      reader = createSentenceReader({
+        synth,
+        makeUtterance: (t) => utterance(t, voiceRef.current),
+        onStart: () => setStatus("speaking"),
+        onPosition: setCapIdx,
+        onDone: () => {
+          readerRef.current = null;
+          setCapIdx(acc.length);
+          setStatus("idle");
+          busyRef.current = false;
+        },
+      });
+      readerRef.current = reader;
+    };
+    // 소리를 내지 못하는 브라우저(생성 오류 등)에서도 글은 끝까지 보여 준다.
+    const read = (fn) => {
+      if (!reader || readerRef.current !== reader) return false;
+      try {
+        fn(reader);
+        return true;
+      } catch {
+        stopReading();
+        return false;
+      }
+    };
     try {
       await streamChat({
         body: { activityId: activity.id, messages: outgoing, profile: persona },
@@ -288,6 +327,8 @@ export default function Speak({
           acc = t;
           setReply(t);
           if (modeRef.current === "text") setStreaming(t);
+          openReader();
+          read((r) => r.push(t));
         },
         onSafety: (category) =>
           onSafety({
@@ -306,9 +347,11 @@ export default function Speak({
       // 실패 문구는 화면에만 보인다 — 기록에 넣으면 다음 요청에서 모델이 "내가 한 말"로 읽는다.
       if (!acc) setFailNote(err.friendly || "앗, 잠깐 연결이 끊겼어. 다시 말해 줄래?");
     }
+    inFlightRef.current = false;
     if (!aliveRef.current) return;
 
     if (!acc) {
+      readerRef.current = null;
       setStreaming(null);
       setStatus("idle");
       busyRef.current = false;
@@ -319,19 +362,8 @@ export default function Speak({
     onBotMessage(activity.id, { role: "assistant", content: acc });
     setStreaming(null);
 
-    // 음성 모드 + 스피커 켜짐이면 소리로 읽어 준다 (자막 동기화)
-    if (modeRef.current === "voice" && speakerRef.current) {
-      setStatus("speaking");
-      setCapIdx(0);
-      speak(acc, voiceRef.current, {
-        onBoundary: (ci) => setCapIdx(ci),
-        onEnd: () => {
-          setCapIdx(acc.length);
-          setStatus("idle");
-          busyRef.current = false;
-        },
-      });
-    } else {
+    // 읽는 중이면 남은 글까지 읽고 나서(onDone) 다음 말을 받는다.
+    if (!read((r) => r.finish(acc))) {
       setStatus("idle");
       busyRef.current = false;
       if (modeRef.current === "text" && inputRef.current) inputRef.current.focus();
@@ -565,13 +597,8 @@ export default function Speak({
           className={`call-btn ${speakerOn ? "" : "off"}`}
           onClick={() => {
             if (speakerOn) {
-              try {
-                window.speechSynthesis && window.speechSynthesis.cancel();
-              } catch {}
-              if (status === "speaking") {
-                setStatus("idle");
-                busyRef.current = false;
-              }
+              stopReading();
+              if (status === "speaking") setStatus(inFlightRef.current ? "thinking" : "idle");
             }
             setSpeakerOn(!speakerOn);
           }}
@@ -656,7 +683,7 @@ export default function Speak({
                   className={`voice-opt ${voice === v.id ? "on" : ""}`}
                   onClick={() => {
                     onSetVoice(v.id);
-                    speak("안녕! 나랑 이야기하자.", v.id);
+                    sayOnce("안녕! 나랑 이야기하자.", v.id);
                   }}
                 >
                   <span className="vo-emoji">{v.emoji}</span>

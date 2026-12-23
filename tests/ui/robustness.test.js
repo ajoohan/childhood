@@ -185,6 +185,8 @@ test("두 번째 창: 다른 창에서 하루 제한을 다 쓰면 이 창도 �
     await p.press(".cx-composer input", "Enter");
     await p.waitForTimeout(700);
   };
+  let aLoads = 0;
+  a.on("load", () => aLoads++);
   await send(a, "하나");
   await send(a, "둘");
   await a.waitForFunction(() => !document.querySelector(".bubble.typing"), null, { timeout: 8000 });
@@ -195,6 +197,7 @@ test("두 번째 창: 다른 창에서 하루 제한을 다 쓰면 이 창도 �
     await b.waitForTimeout(800);
   }
   assert.ok(bLoads >= 2, `B가 새로 읽지 않았다 (load ${bLoads}번)`);
+  assert.equal(aLoads, 0, "새로 읽은 B가 무언가를 저장해서, 채팅 중인 A가 새로고침됐다");
   await b.waitForLoadState("networkidle");
   await open(b);
   await send(b, "셋");
@@ -352,5 +355,76 @@ test("말하기: 깨우기를 끝내 실패하면 '깨어나는 중'에 멈추�
   fail = false;
   await page.click(".voice-retry");
   await page.waitForFunction(() => !document.querySelector(".voice-retry") && !/깨어나는|연결이/.test(document.querySelector(".voice-status").innerText), null, { timeout: 8000 });
+  await page.close();
+});
+
+// /api/chat 답을 조각씩 흘려보내는 가짜 (page.route로는 나눠 보낼 수 없다)
+const streamingChat = (p) =>
+  p.addInitScript(() => {
+    const real = window.fetch;
+    window.__chats = 0;
+    window.fetch = (url, init) => {
+      if (!String(url).includes("/api/chat")) return real(url, init);
+      window.__chats += 1;
+      const enc = new TextEncoder();
+      const body = new ReadableStream({
+        start(c) {
+          window.__push = (text) => c.enqueue(enc.encode(`data: ${JSON.stringify({ text })}\n\n`));
+          window.__end = () => { c.enqueue(enc.encode("data: [DONE]\n\n")); c.close(); };
+        },
+      });
+      return Promise.resolve(new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    };
+  });
+
+test("말하기: 답을 다 받기 전에 첫 문장부터 읽고, 소리를 끄면 나머지는 읽지 않지만 답은 끝까지 받는다", async () => {
+  const { page } = await openApp(browser, seed(), {
+    beforeLoad: async (p) => { await fakeSpeech(p); await streamingChat(p); },
+  });
+  await page.click(".tab.speak");
+  await page.waitForSelector(".call-btn.mic", { timeout: 8000 });
+  await page.click(".call-btn.mic");
+  await page.evaluate(() => { window.__say("공룡 얘기 해줘"); window.__sr.onend(); });
+  await page.waitForFunction(() => window.__chats === 1, null, { timeout: 4000 });
+  await page.evaluate(() => window.__push("공룡은 아주 컸어! 그리고"));
+  await page.waitForFunction(() => window.__spoken.length === 1, null, { timeout: 4000 });
+  assert.equal((await page.evaluate(() => window.__spoken[0])).trim(), "공룡은 아주 컸어!", "답을 다 기다렸다가 읽는다");
+  assert.match(await page.innerText(".voice-status"), /이야기하는 중/);
+
+  await page.click('[aria-label="소리 끄기"]');
+  assert.equal(await page.isDisabled(".call-btn.mic"), true, "답을 받는 중에 또 말하면 요청이 겹친다");
+  await page.evaluate(() => { window.__push(" 풀도 먹었어. 끝!"); window.__end(); });
+  await page.waitForFunction(() => /준비됐어요/.test(document.querySelector(".voice-status").innerText), null, { timeout: 4000 });
+  assert.equal(await page.evaluate(() => window.__spoken.length), 1, "소리를 껐는데 더 읽었다");
+  const h = await page.evaluate(() => JSON.parse(localStorage.getItem("banjjaktalk_v2")).kids.k.histories.learn_ask);
+  assert.equal(h.at(-1).content, "공룡은 아주 컸어! 그리고 풀도 먹었어. 끝!");
+
+  // 다음 말을 할 수 있다
+  await page.click(".call-btn.mic");
+  await page.evaluate(() => window.__say("또 해줘"));
+  await page.waitForFunction(() => window.__chats === 2, null, { timeout: 4000 });
+  await page.close();
+});
+
+test("첫 말로 얻은 배지는 그 말과 같은 저장에 담긴다 (따로 저장하면 다른 창이 먼저 계산해 저장하고, 채팅 중인 창이 새로고침된다)", async () => {
+  const { page } = await openApp(browser, seed(), {
+    beforeLoad: async (p) => {
+      await replyWith(p, "응!");
+      await p.addInitScript(() => {
+        window.__writes = [];
+        const set = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (k, v) {
+          if (k === "banjjaktalk_v2") window.__writes.push(v);
+          return set.call(this, k, v);
+        };
+      });
+    },
+  });
+  await page.click(".fx-cai");
+  await page.fill(".cx-composer input", "안녕");
+  await page.press(".cx-composer input", "Enter");
+  await page.waitForSelector("text=응!", { timeout: 8000 });
+  const first = await page.evaluate(() => window.__writes.map((w) => JSON.parse(w).kids.k).find((k) => k.histories.learn_ask?.length));
+  assert.ok(first.badges.includes("talk"), `첫 말을 저장할 때 배지가 빠졌다: ${first.badges}`);
   await page.close();
 });

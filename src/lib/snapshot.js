@@ -155,12 +155,12 @@ export function applySnapshot(local, snap) {
 }
 
 // 두 스냅샷이 같은 내용인지(저장할 변경이 있는지 판단). 키 순서와 무관하게 비교한다.
+export const canonical = (v) =>
+  Array.isArray(v)
+    ? v.map(canonical)
+    : v && typeof v === "object"
+      ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical(v[k])]))
+      : v;
 export function sameSnapshot(a, b) {
-  const canon = (v) =>
-    Array.isArray(v)
-      ? v.map(canon)
-      : v && typeof v === "object"
-        ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])]))
-        : v;
-  return JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+  return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 }

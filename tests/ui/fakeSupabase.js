@@ -21,6 +21,7 @@ export function newFakeDb(over = {}) {
     deleted: false,
     saves: [], // 저장 요청 기록 { expected_rev, new_data }
     authHeaders: [],
+    loseResponse: false,
     failState: 0, // 이 횟수만큼 account_state 읽기를 실패시킨다(연결 끊김 흉내)
     ...over,
   };
@@ -100,6 +101,10 @@ export async function installFakeSupabase(page, db, { accounts = true } = {}) {
       const cur = db.state ? db.state.rev : 0;
       if (body.expected_rev !== cur) return send(409, { code: "40001", message: "conflict", details: null, hint: null });
       db.state = { rev: cur + 1, data: body.new_data, updated_at: new Date().toISOString() };
+      if (db.loseResponse) {
+        db.loseResponse = false;
+        return route.abort(); // 저장은 됐는데 응답이 오지 않은 경우
+      }
       return send(200, cur + 1);
     }
     if (path === "/rest/v1/rpc/delete_my_account") {

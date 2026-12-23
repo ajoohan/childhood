@@ -90,6 +90,40 @@ begin
   assert public.save_account_state(0, '{"kids":{}}'::jsonb) = 1, 'B는 자기 스냅샷을 rev 1로 시작한다';
 end $$;
 
+-- ── 하루 대화 횟수(count_message) ── B: 하루 2번, 아이는 k1
+select public.save_account_state(1, '{"settings":{"limitPerDay":2},"kids":{"k1":{},"k2":{}}}'::jsonb);
+do $$ begin
+  assert public.count_message('k1') = '{"allowed":true,"limit":2,"used":1}'::jsonb, '첫 번째';
+  assert public.count_message('k1') = '{"allowed":true,"limit":2,"used":2}'::jsonb, '두 번째';
+  assert public.count_message('k1') = '{"allowed":false,"limit":2}'::jsonb, '세 번째는 거절';
+  assert (select messages from public.usage_daily where kid_id = 'k1') = 2, '거절한 것은 세지 않는다';
+  assert (public.count_message('k2') ->> 'allowed')::boolean, '다른 아이는 따로 센다';
+  -- 모르는 id를 바꿔 가며 불러도 한 칸(other)으로 모여 제한에 걸린다
+  assert (public.count_message('x1') ->> 'allowed')::boolean, 'other 1';
+  assert (public.count_message('x2') ->> 'allowed')::boolean, 'other 2';
+  assert not (public.count_message('x3') ->> 'allowed')::boolean, '아이 id를 바꿔 제한을 피했다';
+  assert (public.count_message(null) ->> 'allowed') = 'false', 'null id';
+  assert (select count(*) from public.usage_daily) = 3, '모르는 id마다 행이 생겼다';
+end $$;
+select pg_temp.expect_error($$update public.usage_daily set messages = 0$$, '42501');
+select pg_temp.expect_error($$delete from public.usage_daily$$, '42501');
+select pg_temp.expect_error($$insert into public.usage_daily (parent_id, kid_id, day) values ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'z', '2020-01-01')$$, '42501');
+-- 제한이 없으면 계속 센다. 이상한 값(0·글자)도 제한 없음
+select public.save_account_state(2, '{"settings":{"limitPerDay":0},"kids":{"k1":{}}}'::jsonb);
+do $$ begin assert (public.count_message('k1') ->> 'used')::int = 3, '제한을 풀면 이어서 센다'; end $$;
+select public.save_account_state(3, '{"settings":{"limitPerDay":"둘"},"kids":{"k1":{}}}'::jsonb);
+do $$ begin assert (public.count_message('k1') ->> 'used')::int = 4, '글자 제한값에서 멈췄다'; end $$;
+-- 30일이 지난 것은 지운다
+reset role;
+insert into public.usage_daily values ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'k1', current_date - 40, 9);
+set role authenticated;
+select public.count_message('k1');
+do $$ begin assert not exists (select 1 from public.usage_daily where day < current_date - 32), '오래된 횟수가 남았다'; end $$;
+-- A에게는 B의 횟수가 보이지 않는다
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', false);
+do $$ begin assert (select count(*) from public.usage_daily) = 0, 'A가 B의 횟수를 본다'; end $$;
+select public.count_message('k1');
+
 -- ── 로그인하지 않은 사용자(anon) ──
 reset role;
 set role anon;
@@ -99,6 +133,8 @@ select pg_temp.expect_error($$select count(*) from public.account_state$$, '4250
 select pg_temp.expect_error($$insert into public.consents (document, version) values ('terms', 'x')$$, '42501');
 select pg_temp.expect_error($$select public.save_account_state(0, '{}'::jsonb)$$, '42501');
 select pg_temp.expect_error($$select public.delete_my_account()$$, '42501');
+select pg_temp.expect_error($$select public.count_message('k1')$$, '42501');
+select pg_temp.expect_error($$select count(*) from public.usage_daily$$, '42501');
 
 -- ── A가 계정 삭제 ──
 reset role;
@@ -110,6 +146,7 @@ do $$ begin
   assert (select count(*) from auth.users where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') = 0, 'A의 계정이 남았다';
   assert (select count(*) from public.consents where parent_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') = 0, 'A의 동의 기록이 남았다';
   assert (select count(*) from public.account_state where parent_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') = 0, 'A의 스냅샷이 남았다';
+  assert (select count(*) from public.usage_daily where parent_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') = 0, 'A의 횟수가 남았다';
   assert (select count(*) from auth.users where id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb') = 1, 'B의 계정이 사라졌다';
   assert (select count(*) from public.account_state where parent_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb') = 1, 'B의 스냅샷이 사라졌다';
 end $$;

@@ -8,9 +8,10 @@ import Dialog from "../components/Dialog.jsx";
 import { aYa } from "../lib/josa.js";
 
 // 별이와 짧게 이야기한 뒤 별을 받는 것들. kind: "mission"(한 일을 묻고 칭찬) | "greet"(아침 인사, 기분 묻기)
-// 출석 버튼과 기본 미션 "AI와 아침 인사하기"는 실제로 별이와 인사를 나눠야 별을 받는다.
+// 출석 버튼과 기본 미션 "AI와 아침 인사하기"는 실제로 별이와 인사를 나눠야 별을 받는다. 둘은 같은 인사라, 어느 쪽을
+// 눌러도 한 번 인사하면 둘 다 받는다(예전에는 비슷한 인사를 두 번 나눠야 했다). 받는 별의 합은 그대로다.
 const GREET_MISSION_ID = "greet";
-const ATTEND = { id: "__attend", emoji: "🌅", title: "출석 · AI와 아침 인사", kind: "greet", attend: true };
+const ATTEND = { id: "__attend", emoji: "🌅", title: "출석 · AI와 아침 인사", kind: "greet" };
 
 // 미션 확인에서 별이가 하는 질문
 export const checkQuestion = (m, name) =>
@@ -38,6 +39,11 @@ export default function MissionBoard({
 }) {
   const missions = allMissions(parentMissions);
   const doneCount = missions.filter((m) => rewards.doneToday.includes(m.id)).length;
+  const greetMission = missions.find((m) => m.id === GREET_MISSION_ID);
+  // 아침 인사 한 번으로 지금 받을 수 있는 별(출석 + 인사 미션 중 아직 안 받은 것)
+  const greetStars =
+    (rewards.attendance ? 0 : REWARD.attendance) +
+    (!greetMission || rewards.doneToday.includes(GREET_MISSION_ID) ? 0 : greetMission.reward || REWARD.mission);
   const [checking, setChecking] = useState(null); // 인증 대기 미션
   const [step, setStep] = useState("confirm"); // confirm | ask | reply
   const [answer, setAnswer] = useState("");
@@ -102,15 +108,15 @@ export default function MissionBoard({
   function confirmDone(m, text, { gentle = false } = {}) {
     setChecking(null);
     // 다른 창 등에서 이미 받았으면 주지 않았으니 "+별"도 보여 주지 않는다.
-    const granted = m.attend ? onClaimAttendance() : onComplete(m);
-    if (granted === false) return;
+    let reward = 0;
+    if (m.kind === "greet") {
+      if (onClaimAttendance()) reward += REWARD.attendance;
+      if (greetMission && onComplete(greetMission)) reward += greetMission.reward || REWARD.mission;
+    } else if (onComplete(m)) reward = m.reward || REWARD.mission;
+    if (!reward) return;
     const seed = m.id.split("").reduce((n, c) => n + c.charCodeAt(0), doneCount);
-    const fallback = m.kind === "greet" || m.attend ? GREET_PRAISE : praiseFor(name, seed);
-    setPraise({
-      text: text || fallback,
-      reward: m.attend ? REWARD.attendance : m.reward || REWARD.mission,
-      gentle: gentle && !!text,
-    });
+    const fallback = m.kind === "greet" ? GREET_PRAISE : praiseFor(name, seed);
+    setPraise({ text: text || fallback, reward, gentle: gentle && !!text });
   }
 
   function saidDone(m) {
@@ -209,7 +215,7 @@ export default function MissionBoard({
           <small>{rewards.attendance ? "오늘 인사 완료!" : "인사하고 별 받기"}</small>
         </span>
         <span className="mb-att-reward">
-          {rewards.attendance ? "✓" : `+${REWARD.attendance} ⭐`}
+          {rewards.attendance ? "✓" : `+${greetStars} ⭐`}
         </span>
       </button>
 
@@ -221,7 +227,7 @@ export default function MissionBoard({
               <span className="mb-emoji">{m.emoji}</span>
               <span className="mb-body">
                 <b>{m.title}</b>
-                <small>+{m.reward || REWARD.mission} ⭐</small>
+                <small>+{!done && m.id === GREET_MISSION_ID ? greetStars : m.reward || REWARD.mission} ⭐</small>
               </span>
               {done ? (
                 <span className="mb-check">완료 ✓</span>

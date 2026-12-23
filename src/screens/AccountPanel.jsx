@@ -17,6 +17,7 @@ import {
 import { CONSENTS } from "../lib/consentText.js";
 import { applySnapshot, buildSnapshot, isSnapshot, sameSnapshot } from "../lib/snapshot.js";
 import { fmtTime, replaceStore } from "../lib/store.js";
+import { clearSync, readSync, writeSync } from "../lib/accountSync.js";
 
 // 부모 화면의 "부모 계정" 카드. 계정은 선택이다 — 로그인하지 않아도 앱은 지금처럼 이 기기에서 그대로 쓴다.
 // 계정에는 아이 프로필·별·콜렉션만 올린다(대화 기록·안전 알림·PIN은 올리지 않는다, lib/snapshot.js).
@@ -60,8 +61,10 @@ const MESSAGES = {
   unknown: "잘 안 됐어요. 잠시 뒤에 다시 해 주세요.",
 };
 const say = (e) => MESSAGES[errorKind(e)] || MESSAGES.unknown;
+export { say as explainAccountError };
 
-export default function AccountPanel({ buildStore }) {
+// onStart: 가입 화면에서 쓰는 모드. 저장·삭제 없이 로그인해서 계정의 기록으로 시작한다. onStart({ user, rev, data })
+export default function AccountPanel({ buildStore, onStart }) {
   const [phase, setPhase] = useState("loading"); // loading | out | code | in
   const [session, setSession] = useState(null);
   const [email, setEmail] = useState("");
@@ -158,6 +161,11 @@ export default function AccountPanel({ buildStore }) {
       if (!alive.current) return false;
       setRemote(r);
       setPhase("in");
+      // 자동 저장이 다른 기기의 더 최근 기록을 만나 멈춰 있었다
+      if (!onStart && readSync(s.user.id)?.conflict) {
+        setConflict(true);
+        setErr(MESSAGES.conflict);
+      }
       return true;
     } catch (e) {
       if (!alive.current) return false;
@@ -250,6 +258,7 @@ export default function AccountPanel({ buildStore }) {
         }
         throw e;
       }
+      writeSync(session.user.id, nextRev, snap);
       setRemote({ rev: nextRev, data: snap, updatedAt: new Date().toISOString() });
       setConflict(false);
       setMsg("계정에 저장했어요.");
@@ -271,6 +280,7 @@ export default function AccountPanel({ buildStore }) {
         setErr("저장된 기록을 읽을 수 없어요.");
         return;
       }
+      if (onStart) return onStart({ user: session.user.id, rev: latest.rev, data: latest.data });
       const local = buildStore();
       // 이 기기에만 있는 아이는 불러오면 사라진다(대화 기록까지). 누구인지 알려 준다.
       const gone = Object.entries(local.kids || {})
@@ -283,7 +293,9 @@ export default function AccountPanel({ buildStore }) {
       );
       if (!ok) return;
       try {
-        replaceStore(applySnapshot(local, latest.data));
+        const next = applySnapshot(local, latest.data);
+        replaceStore(next);
+        writeSync(session.user.id, latest.rev, buildSnapshot(next));
       } catch {
         setErr("저장된 기록을 불러오지 못했어요.");
         return;
@@ -294,6 +306,7 @@ export default function AccountPanel({ buildStore }) {
   const logout = () =>
     wrap(async () => {
       await signOut();
+      clearSync();
       setSession(null);
       setRemote(undefined);
       setConflict(false);
@@ -310,6 +323,7 @@ export default function AccountPanel({ buildStore }) {
     if (!ok) return;
     wrap(async () => {
       await deleteMyAccount();
+      clearSync();
       setSession(null);
       setRemote(undefined);
       setConflict(false);
@@ -321,26 +335,28 @@ export default function AccountPanel({ buildStore }) {
   };
 
   let dirty = false;
-  if (phase === "in" && remote !== undefined) {
+  if (phase === "in" && !onStart && remote !== undefined) {
     try {
       dirty = !remote || !sameSnapshot(buildSnapshot(buildStore()), remote.data);
     } catch {
       dirty = true;
     }
   }
+  const autoOn = !onStart && phase === "in" && !conflict && !!readSync(session?.user?.id);
   const kidCount = remote && isSnapshot(remote.data) ? Object.keys(remote.data.kids).length : 0;
 
   return (
     <div className="guard-card acct-card">
-      <h3>👤 부모 계정</h3>
+      <h3>👤 {onStart ? "계정으로 시작하기" : "부모 계정"}</h3>
 
       {phase === "loading" && <p className="guard-hint">불러오는 중이에요…</p>}
 
       {phase === "out" && (
         <>
           <p className="guard-hint">
-            계정은 선택이에요. 만들면 기기를 바꾸거나 브라우저 기록을 지워도 아이의 별과 콜렉션을 이어 갈 수 있어요.
-            대화 내용은 계정에 저장하지 않아요.
+            {onStart
+              ? "다른 기기에서 쓰던 계정의 이메일로 로그인하면, 저장해 둔 아이들의 기록으로 시작해요."
+              : "계정은 선택이에요. 만들면 기기를 바꾸거나 브라우저 기록을 지워도 아이의 별과 콜렉션을 이어 갈 수 있어요. 대화 내용은 계정에 저장하지 않아요."}
           </p>
           <label className="prof-row">
             <span>보호자 이메일</span>
@@ -394,8 +410,9 @@ export default function AccountPanel({ buildStore }) {
       {phase === "code" && (
         <>
           <p className="guard-hint">
-            <b>{email.trim()}</b>(으)로 보낸 6자리 코드를 입력해 주세요. 메일을 보러 다른 앱에 다녀오면 부모 화면이
-            다시 잠겨요. PIN을 입력하고 돌아오면 여기서 이어서 할 수 있어요.
+            <b>{email.trim()}</b>(으)로 보낸 6자리 코드를 입력해 주세요.
+            {!onStart &&
+              " 메일을 보러 다른 앱에 다녀오면 부모 화면이 다시 잠겨요. PIN을 입력하고 돌아오면 여기서 이어서 할 수 있어요."}
           </p>
           <label className="prof-row">
             <span>코드</span>
@@ -443,7 +460,8 @@ export default function AccountPanel({ buildStore }) {
                   : "아직 없어요"}
             </b>
           </div>
-          {dirty && remote !== undefined && (
+          {autoOn && <p className="guard-hint">✓ 바뀐 기록은 부모 화면을 나간 뒤 자동으로 저장돼요.</p>}
+          {dirty && !autoOn && (
             <p className="guard-hint acct-dirty">이 기기에 계정에 저장하지 않은 변경이 있어요.</p>
           )}
           {loadFailed && (
@@ -453,6 +471,22 @@ export default function AccountPanel({ buildStore }) {
               </button>
             </div>
           )}
+          {onStart ? (
+            <>
+              <div className="set-pin-actions">
+                <button className="guard-btn" disabled={busy || !remote} onClick={restore}>
+                  이 기록으로 시작하기
+                </button>
+                <button className="guard-btn ghost" disabled={busy} onClick={logout}>
+                  로그아웃
+                </button>
+              </div>
+              {remote === null && (
+                <p className="guard-hint">이 계정에는 저장된 기록이 없어요. 뒤로 가서 새로 시작해 주세요.</p>
+              )}
+            </>
+          ) : (
+          <>
           <div className="set-pin-actions">
             <button className="guard-btn" disabled={busy || remote === undefined || conflict} onClick={() => save(false)}>
               이 기기 기록을 계정에 저장
@@ -477,9 +511,11 @@ export default function AccountPanel({ buildStore }) {
             </button>
           </div>
           <p className="guard-hint">
-            계정에는 아이 프로필·별·콜렉션만 저장돼요. 대화 기록, 안전 알림, 부모 PIN은 이 기기에만 있어요. 새 기기에서는
+            계정에는 아이 프로필·별·콜렉션과 하루 대화 횟수만 저장돼요. 대화 기록, 안전 알림, 부모 PIN은 이 기기에만 있어요. 새 기기에서는
             PIN을 다시 정해 주세요.
           </p>
+          </>
+          )}
         </>
       )}
 

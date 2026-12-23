@@ -20,6 +20,21 @@ export function outgoingMessages(messages) {
 // 중에 연결이 멈추면 read()가 영영 끝나지 않아 입력창이 "생각 중"에 갇혔다.
 export const STALL_MS = 60_000;
 
+// 부모가 로그인한 기기면 요청에 붙일 { token, kid }를 돌려주는 함수(App이 정한다). 서버가 하루 횟수를 계정에서도 센다.
+let identify = null;
+export function setChatIdentity(fn) {
+  identify = fn;
+}
+async function identity() {
+  if (!identify) return null;
+  try {
+    // 계정 도구를 불러오느라 아이의 대화가 늦어지지 않게 한다. 늦으면 이번 것은 기기에서만 센다.
+    return await Promise.race([identify(), new Promise((r) => setTimeout(() => r(null), 1500))]);
+  } catch {
+    return null;
+  }
+}
+
 export async function streamChat({ body, signal, onText, onSafety, stallMs = STALL_MS }) {
   const ctrl = new AbortController();
   const relay = () => ctrl.abort();
@@ -36,10 +51,11 @@ export async function streamChat({ body, signal, onText, onSafety, stallMs = STA
 
   try {
     arm();
+    const who = await identity();
     const res = await fetch("/api/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...body, messages: outgoingMessages(body.messages) }),
+      headers: { "Content-Type": "application/json", ...(who?.token ? { Authorization: `Bearer ${who.token}` } : {}) },
+      body: JSON.stringify({ ...body, ...(who?.token ? { kid: who.kid } : {}), messages: outgoingMessages(body.messages) }),
       signal: ctrl.signal,
     });
 
@@ -48,6 +64,7 @@ export async function streamChat({ body, signal, onText, onSafety, stallMs = STA
       try {
         const j = await res.json();
         if (j && j.error) msg = j.error;
+        if (j && j.safety) onSafety && onSafety(j.safety);
       } catch {}
       const e = new Error(msg || `HTTP ${res.status}`);
       if (msg) e.friendly = msg;

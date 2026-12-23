@@ -9,7 +9,7 @@
 
 // 동의 문서의 버전. 문구를 바꾸면 버전도 올려서, 이전에 동의한 사람에게 다시 받게 한다.
 // "draft": 법률 검토 전의 초안이다. 정식 서비스 전에 전문가 검토를 거친 문구와 버전으로 바꾼다.
-export const CONSENT_VERSION = "2026-11-draft";
+export const CONSENT_VERSION = "2026-12-draft";
 export const CONSENT_DOCS = ["terms", "privacy", "overseas_transfer"];
 
 export class ConflictError extends Error {
@@ -19,6 +19,7 @@ export class ConflictError extends Error {
   }
 }
 
+const AUTH_KEY = "childhood_auth";
 let cfg = null;
 let clientPromise = null;
 
@@ -30,6 +31,26 @@ export function configureAccounts(config) {
 
 export const accountsEnabled = () => !!cfg;
 
+// 이 기기에 로그인 기록이 있는가. supabase-js를 불러오지 않고 안다(로그인하지 않은 대부분의 기기는 받을 필요가 없다).
+export function hasStoredLogin() {
+  try {
+    return localStorage.getItem(AUTH_KEY) != null;
+  } catch {
+    return false;
+  }
+}
+
+// PIN을 메일 코드로 다시 정할 수 있는 부모의 이메일. 이 기기에 로그인이 없으면 null.
+// 로그인 기록은 있는데 지금 확인할 수 없으면(연결 끊김) 던진다 — 비행기 모드로 계산 문제 쪽으로 돌아가지 못하게.
+export async function resetEmail() {
+  if (!hasStoredLogin()) return null;
+  if (!cfg) throw new Error("network"); // 서버 설정을 아직 못 받았다(깨어나는 중이거나 연결 끊김)
+  const s = await getSession();
+  if (s?.user?.email) return s.user.email;
+  if (hasStoredLogin()) throw new Error("network");
+  return null;
+}
+
 function client() {
   if (!cfg) return Promise.reject(new Error("accounts disabled"));
   if (!clientPromise) {
@@ -39,7 +60,7 @@ function client() {
           persistSession: true,
           autoRefreshToken: true,
           detectSessionInUrl: false, // 링크 로그인은 쓰지 않는다(위 설명)
-          storageKey: "childhood_auth", // 아이 기록(banjjaktalk_v2)과 섞이지 않는 별도 키
+          storageKey: AUTH_KEY, // 아이 기록(banjjaktalk_v2)과 섞이지 않는 별도 키
         },
       })
     );

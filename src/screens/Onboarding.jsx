@@ -34,8 +34,11 @@ const SHOW_PAYWALL = false;
 
 // needPin: 이 기기에 부모 PIN이 아직 없으면(첫 가입) 안전 안내 다음에 PIN을 정하게 한다.
 // 예전에는 PIN이 선택이라, 처음 부모 탭을 누른 사람(아이일 수도 있다)이 PIN을 정해 부모 화면을 차지할 수 있었다.
-export default function Onboarding({ onDone, onCancel, needPin = false }) {
-  const [step, setStep] = useState("name"); // name|age|interests|safety|pin|loading|paywall
+// accountEntry(onStart): 계정 기능이 켜져 있으면 "이미 계정이 있어요"에서 보여 줄 로그인 화면. onRestore(기록, PIN)
+export default function Onboarding({ onDone, onCancel, needPin = false, accountEntry = null, onRestore }) {
+  const [step, setStep] = useState("name"); // name|age|interests|safety|pin|loading|paywall | account|account-pin
+  const [found, setFound] = useState(null); // 계정에서 찾은 기록
+  const foundPin = useRef(null);
   const [name, setName] = useState("");
   const [birthYear, setBirthYear] = useState(null);
   const [birthMonth, setBirthMonth] = useState(null);
@@ -89,6 +92,8 @@ export default function Onboarding({ onDone, onCancel, needPin = false }) {
   }
 
   function back() {
+    if (step === "account") return setStep("name");
+    if (step === "account-pin") return setStep("account");
     const i = STEPS.indexOf(step);
     if (i > 0) setStep(STEPS[i - 1]);
     else if (onCancel) onCancel(); // 새 아이 추가 중이면 첫 화면의 뒤로가기는 취소
@@ -295,6 +300,11 @@ export default function Onboarding({ onDone, onCancel, needPin = false }) {
                 placeholder="예: 아라"
               />
             </div>
+            {accountEntry && (
+              <button className="pin-link ob-account" onClick={() => setStep("account")}>
+                이미 계정이 있어요
+              </button>
+            )}
           </>
         )}
 
@@ -404,6 +414,28 @@ export default function Onboarding({ onDone, onCancel, needPin = false }) {
           </>
         )}
 
+        {step === "account" &&
+          accountEntry?.((data) => {
+            setFound(data);
+            setStep("account-pin");
+          })}
+
+        {step === "account-pin" && (
+          <>
+            <h1>이 기기의 비밀번호를 정해 주세요</h1>
+            <p className="ob-sub">PIN은 계정에 저장하지 않아서 기기마다 정해요. 아이가 부모 화면을 바꾸지 못하게 지켜 줘요.</p>
+            <PinGate
+              inline
+              savedPin={null}
+              onSetPin={(p) => {
+                foundPin.current = p;
+              }}
+              onUnlock={() => onRestore(found, foundPin.current)}
+              onClose={() => setStep("account")}
+            />
+          </>
+        )}
+
         {step === "pin" && (
           <>
             <h1>부모님이 비밀번호를 정해 주세요</h1>
@@ -423,7 +455,7 @@ export default function Onboarding({ onDone, onCancel, needPin = false }) {
         )}
       </div>
 
-      {step !== "pin" && (
+      {!["pin", "account", "account-pin"].includes(step) && (
         <div className="ob-cta">
           <button className="ob-primary" onClick={next} disabled={!canNext}>
             {step === "safety" && !needPin ? "시작하기" : "다음"}

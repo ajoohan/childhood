@@ -11,9 +11,12 @@ after(async () => { await browser?.close(); server?.kill(); });
 const EMAIL = "parent@example.com";
 
 // 가짜를 붙인 채 홈까지 열고, 부모 화면(PIN 통과)으로 들어간다
-async function openParent({ db = newFakeDb(), state = seed({ settings: { pin: "1234" } }), accounts = true } = {}) {
+async function openParent({ db = newFakeDb(), state = seed({ settings: { pin: "1234" } }), accounts = true, clock = false } = {}) {
   const { page, errors } = await openApp(browser, state, {
-    beforeLoad: (p) => installFakeSupabase(p, db, { accounts }),
+    beforeLoad: async (p) => {
+      if (clock) await p.clock.install({ time: new Date() });
+      await installFakeSupabase(p, db, { accounts });
+    },
   });
   await page.click(".tab >> text=부모");
   await pinKeys(page, "1234");
@@ -81,7 +84,7 @@ test("로그인: 틀린 코드는 안내하고, 맞는 코드면 동의 3건이 
   await page.click(".acct-card >> text=확인");
   await page.waitForSelector(".acct-card .set-info-row >> text=계정에 저장된 기록", { timeout: 8000 }); // 로그인된 화면
   assert.deepEqual(db.consents.map((c) => c.document).sort(), ["overseas_transfer", "privacy", "terms"]);
-  assert.ok(db.consents.every((c) => c.version === "2026-11-draft"));
+  assert.ok(db.consents.every((c) => c.version === "2026-12-draft"));
   await page.close();
 });
 
@@ -446,4 +449,242 @@ test("다른 탭에서 로그아웃하고 다른 계정으로 로그인하면, �
   );
   assert.equal(await a.$(".acct-card >> text=이 기기 기록을 계정에 저장"), null, "옛 계정 화면에서 저장 버튼이 남았다");
   await ctx.close();
+});
+
+// ── 2단계: 자동 저장, 메일로 PIN 재설정, 가입 화면에서 계정으로 시작 ──
+const REMOTE = (name, stars = 50) => ({
+  v: 1, activeKid: "r1", settings: { limitPerDay: 4 },
+  kids: { r1: { profile: { onboarded: true, name, age: 6, interests: ["art"] }, rewards: { balance: stars } } },
+});
+const setVisible = (page, v) =>
+  page.evaluate((state) => {
+    Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, v);
+const leaveParent = async (page) => {
+  await page.click(".guard-screen .voice-back, .guard-screen .back-btn, .guard-screen [aria-label='뒤로']");
+  await page.waitForSelector(".guard-screen", { state: "detached", timeout: 8000 });
+};
+const addStar = async (page) => {
+  // 출석 인사로 별을 받는다(대화는 실패해도 별은 준다)
+  await page.locator(".tab-bar .tab").nth(1).click();
+  await page.click(".mb-attend");
+  await page.fill(".mm-answer input", "안녕");
+  await page.click("text=알려 주기");
+  await page.waitForSelector(".mission-modal.praise", { timeout: 15000 });
+  await page.locator(".mission-modal.praise .mm-yes").click();
+};
+
+test("자동 저장: 처음 저장하기 전에는 올리지 않고, 한 번 저장한 뒤로는 바뀐 기록을 알아서 올린다", async () => {
+  const { page, db } = await openParent();
+  await page.route("**/api/chat", (r) => r.abort());
+  await login(page);
+  await page.waitForSelector("text=아직 없어요", { timeout: 8000 });
+  await leaveParent(page);
+  await addStar(page);
+  await setVisible(page, "hidden");
+  await page.waitForTimeout(600);
+  assert.equal(db.saves.length, 0, "부모가 저장하기 전에 자동으로 올렸다(새 기기가 계정 기록을 덮어쓸 수 있다)");
+  await setVisible(page, "visible");
+
+  await page.click(".tab >> text=부모");
+  await pinKeys(page, "1234");
+  await page.click("text=이 기기 기록을 계정에 저장");
+  await page.waitForSelector("text=자동으로 저장돼요", { timeout: 8000 });
+  assert.equal(db.saves.length, 1);
+  await leaveParent(page);
+  await setVisible(page, "hidden");
+  await page.waitForTimeout(500);
+  assert.equal(db.saves.length, 1, "바뀐 것이 없는데 또 올렸다");
+  await setVisible(page, "visible");
+
+  await page.locator(".tab-bar .tab").nth(1).click();
+  await page.locator(".mb-do").first().click();
+  await page.click("text=네, 다 했어요!");
+  await page.fill(".mm-answer input", "했어");
+  await page.click("text=알려 주기");
+  await page.waitForSelector(".mission-modal.praise", { timeout: 15000 });
+  await setVisible(page, "hidden");
+  for (let i = 0; i < 40 && db.saves.length < 2; i++) await page.waitForTimeout(100);
+  assert.equal(db.saves.length, 2, "바뀐 기록이 자동으로 올라가지 않았다");
+  assert.equal(db.saves[1].expected_rev, 1);
+  const local = await page.evaluate(() => JSON.parse(localStorage.getItem("banjjaktalk_v2")).kids.k.rewards.balance);
+  assert.equal(db.state.data.kids.k.rewards.balance, local);
+  assert.ok(!JSON.stringify(db.saves[1]).includes("1234"), "PIN이 올라갔다");
+  await page.close();
+});
+
+test("자동 저장: 다른 기기가 더 최근에 저장했으면 덮어쓰지 않고, 부모 화면에서 고르게 한다", async () => {
+  const { page, db } = await openParent();
+  await page.route("**/api/chat", (r) => r.abort());
+  await login(page);
+  await page.click("text=이 기기 기록을 계정에 저장");
+  await page.waitForSelector("text=자동으로 저장돼요", { timeout: 8000 });
+  db.state = { rev: 5, data: REMOTE("서아"), updated_at: "2026-12-01T10:00:00Z" };
+  await leaveParent(page);
+  await addStar(page);
+  await setVisible(page, "hidden");
+  for (let i = 0; i < 40 && db.saves.length < 2; i++) await page.waitForTimeout(100);
+  await page.waitForTimeout(400);
+  assert.equal(db.state.rev, 5, "다른 기기의 기록을 덮어썼다");
+  await setVisible(page, "visible");
+  await page.click(".tab >> text=부모");
+  await pinKeys(page, "1234");
+  await page.waitForSelector(".acct-card >> text=이 기기 기록으로 덮어쓰기", { timeout: 15000 });
+  assert.match(await page.innerText(".acct-card .gate-error"), /다른 기기에서 더 최근에 저장/);
+  await page.close();
+});
+
+test("PIN 재설정: 부모 계정이 로그인된 기기에서는 계산 문제 대신 부모 메일 코드로만 다시 정한다", async () => {
+  const { page, db } = await openParent();
+  await login(page);
+  await leaveParent(page);
+  await page.click(".tab >> text=부모");
+  await page.click("text=PIN을 잊으셨나요?");
+  await page.waitForSelector("text=부모 메일로 확인", { timeout: 8000 });
+  assert.equal(await page.$(".gate-q"), null, "계산 문제가 나왔다");
+  assert.ok(!(await page.innerText(".pin-card")).includes(EMAIL), "아이에게 메일 주소를 다 보여 줬다");
+  const sent = db.codesSent;
+  await page.click(".pin-card >> text=코드 받기");
+  await page.waitForSelector("text=코드를 보냈어요", { timeout: 8000 });
+  assert.equal(db.codesSent, sent + 1);
+  await page.fill(".pin-forgot-input", "000000");
+  await page.click("#gateOk");
+  await page.waitForSelector(".pin-card .gate-error", { timeout: 8000 });
+  await page.fill(".pin-forgot-input", GOOD_CODE);
+  await page.click("#gateOk");
+  await page.waitForSelector("text=부모 PIN 설정", { timeout: 8000 });
+  await pinKeys(page, "7777");
+  await pinKeys(page, "7777");
+  await page.waitForSelector(".guard-screen", { timeout: 8000 });
+  assert.equal(await page.$(".pin-alert"), null, "부모가 메일로 확인했는데 경고가 떴다");
+  const st = await page.evaluate(() => JSON.parse(localStorage.getItem("banjjaktalk_v2")).settings);
+  assert.equal(st.pin, "7777");
+  assert.equal(st.pinResetAt, null);
+  await page.close();
+});
+
+test("PIN 재설정: 연결을 끊어도 계산 문제로 돌아가지 않는다", async () => {
+  const { page } = await openParent();
+  await login(page);
+  await page.route("**/api/activities", (r) => r.abort());
+  await page.reload();
+  const st = await page.waitForSelector(".splash-primary", { timeout: 8000 }).catch(() => null);
+  if (st) await st.click();
+  await page.click(".tab >> text=부모");
+  await page.click("text=PIN을 잊으셨나요?");
+  await page.waitForSelector(".pin-card >> text=계정을 확인하지 못했어요", { timeout: 8000 });
+  assert.equal(await page.$(".gate-q"), null);
+  await page.close();
+});
+
+test("새 기기: 가입 화면의 '이미 계정이 있어요'로 로그인하면 계정의 아이들로 시작하고, PIN을 꼭 정한다", async () => {
+  const db = newFakeDb({ state: { rev: 3, data: REMOTE("서아", 77), updated_at: "2026-12-01T10:00:00Z" } });
+  const page = await browser.newPage({ viewport: { width: 402, height: 874 } });
+  await installFakeSupabase(page, db);
+  await page.goto(BASE + "/", { waitUntil: "networkidle" });
+  await page.click(".splash-primary");
+  await page.click("text=이미 계정이 있어요");
+  await page.waitForSelector("text=계정으로 시작하기", { timeout: 8000 });
+  await login(page);
+  await page.click("text=이 기록으로 시작하기");
+  await page.waitForSelector("text=이 기기의 비밀번호를 정해 주세요", { timeout: 8000 });
+  await pinKeys(page, "4321");
+  const nav = page.waitForEvent("load");
+  await pinKeys(page, "4321");
+  await nav;
+  const start = await page.waitForSelector(".splash-primary, .kids-home", { timeout: 15000 });
+  if (await start.evaluate((el) => el.classList.contains("splash-primary"))) await start.click();
+  await page.waitForSelector(".fx-hi", { timeout: 15000 });
+  assert.match(await page.innerText(".fx-hi"), /서아/);
+  assert.equal((await page.innerText(".fx-star-pill")).trim(), "77");
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("banjjaktalk_v2")));
+  assert.deepEqual(Object.keys(saved.kids), ["r1"], "빈 프로필이 남았다");
+  assert.equal(saved.settings.pin, "4321");
+  assert.equal(saved.settings.limitPerDay, 4);
+  await page.close();
+});
+
+test("새 기기: 계정 기능이 꺼져 있으면 '이미 계정이 있어요'가 없다", async () => {
+  const page = await browser.newPage({ viewport: { width: 402, height: 874 } });
+  await page.goto(BASE + "/", { waitUntil: "networkidle" });
+  await page.click(".splash-primary");
+  await page.waitForSelector(".ob", { timeout: 8000 });
+  assert.equal(await page.$("text=이미 계정이 있어요"), null);
+  await page.close();
+});
+
+test("대화 요청: 로그인한 부모의 아이면 토큰과 아이 id를 붙이고, 로그인하지 않았으면 붙이지 않는다", async () => {
+  const { page } = await openParent();
+  const seen = [];
+  await page.route("**/api/chat", (r) => {
+    seen.push({ auth: r.request().headers()["authorization"], kid: r.request().postDataJSON().kid });
+    r.fulfill({ status: 200, contentType: "text/event-stream", body: 'data: {"text":"응!"}\n\ndata: [DONE]\n\n' });
+  });
+  const say = async (t) => {
+    const n = seen.length;
+    await page.click(".fx-cai");
+    await page.fill(".cx-composer input", t);
+    await page.press(".cx-composer input", "Enter");
+    for (let i = 0; i < 40 && seen.length === n; i++) await page.waitForTimeout(100);
+  };
+  await leaveParent(page);
+  await say("하나");
+  assert.deepEqual(seen[0], { auth: undefined, kid: undefined });
+  await page.click(".cx-btn.back");
+  await page.click(".back-btn");
+  await page.click(".tab >> text=부모");
+  await pinKeys(page, "1234");
+  await login(page);
+  await leaveParent(page);
+  await say("둘");
+  assert.match(seen[1].auth, /^Bearer /);
+  assert.equal(seen[1].kid, "k");
+  await page.close();
+});
+
+test("자동 저장: 앱을 켜 둔 채로도 잠시 뒤 올라가고, 저장 응답을 못 받았던 것은 충돌로 오해하지 않는다", async () => {
+  const { page, db } = await openParent({ clock: true });
+  await page.route("**/api/chat", (r) => r.abort());
+  await login(page);
+  await page.click("text=이 기기 기록을 계정에 저장");
+  await page.waitForSelector("text=자동으로 저장돼요", { timeout: 8000 });
+  await leaveParent(page);
+  await addStar(page);
+  assert.equal(db.saves.length, 1, "바뀔 때마다 바로 올린다(요청이 너무 잦다)");
+  db.loseResponse = true;
+  await page.clock.runFor(16_000);
+  for (let i = 0; i < 40 && db.saves.length < 2; i++) await page.waitForTimeout(100);
+  assert.equal(db.saves.length, 2, "15초가 지나도 올라가지 않았다");
+  assert.equal(db.state.rev, 2);
+
+  await setVisible(page, "hidden"); // 다시 시도: 우리가 아는 번호(1)는 옛것이지만 내용이 같다
+  for (let i = 0; i < 40 && db.saves.length < 3; i++) await page.waitForTimeout(100);
+  await page.waitForTimeout(300);
+  const sync = await page.evaluate(() => JSON.parse(localStorage.getItem("childhood_sync")));
+  assert.equal(sync.rev, 2);
+  assert.ok(!sync.conflict, "같은 내용인데 충돌로 멈췄다");
+  await page.close();
+});
+
+test("계정 카드: 좁은 휴대폰에서도 버튼이 카드 밖으로 나가지 않는다 (가입 화면·부모 화면)", async () => {
+  const outside = (page) =>
+    page.$eval(".acct-card", (card) => {
+      const r = card.getBoundingClientRect();
+      return [...card.querySelectorAll("button")].filter((b) => b.getBoundingClientRect().right > r.right + 1).map((b) => b.innerText);
+    });
+  const fresh = await browser.newPage({ viewport: { width: 320, height: 740 } });
+  await installFakeSupabase(fresh, newFakeDb({ state: { rev: 3, data: REMOTE("서아"), updated_at: "2026-12-01T10:00:00Z" } }));
+  await fresh.goto(BASE + "/", { waitUntil: "networkidle" });
+  await fresh.click(".splash-primary");
+  await fresh.click("text=이미 계정이 있어요");
+  await login(fresh);
+  assert.deepEqual(await outside(fresh), []);
+  await fresh.close();
+
+  const { page } = await openParent();
+  await page.setViewportSize({ width: 320, height: 740 });
+  await login(page);
+  assert.deepEqual(await outside(page), []);
+  await page.close();
 });

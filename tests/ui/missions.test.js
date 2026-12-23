@@ -153,7 +153,7 @@ test("그림 만들기: 하루 대화 횟수에 1번으로 세고, 다 쓰면 �
   await page.close();
 });
 
-test("출석: 누르기만 해서는 별을 주지 않고, 별이와 아침 인사를 나눠야 +1", async () => {
+test("출석: 누르기만 해서는 별을 주지 않고, 별이와 아침 인사를 한 번 나누면 출석(+1)과 인사 미션(+2)을 함께 받는다", async () => {
   const bodies = [];
   const { page } = await openApp(browser, seed({ rewards: { balance: 10 } }), {
     beforeLoad: (p) =>
@@ -173,14 +173,15 @@ test("출석: 누르기만 해서는 별을 주지 않고, 별이와 아침 인�
   await page.fill(".mm-answer input", "안녕 별이야! 오늘 기분 좋아");
   await page.click("text=알려 주기");
   await page.waitForSelector(".mission-modal.praise", { timeout: 8000 });
-  assert.match(await page.innerText(".mission-modal.praise"), /\+1 별!/);
+  assert.match(await page.innerText(".mission-modal.praise"), /\+3 별!/);
   assert.match(await page.innerText(".mission-modal.praise"), /기분이 좋다니 나도 신나/);
   assert.equal(bodies.length, 1);
   assert.equal(bodies[0].activityId, "morning_greet");
   assert.equal(bodies[0].mission, undefined);
   const k = await saved(page);
-  assert.equal(k.rewards.balance, 11);
+  assert.equal(k.rewards.balance, 13);
   assert.equal(k.rewards.attendance, true);
+  assert.deepEqual(k.rewards.doneToday, ["greet"], "같은 인사를 두 번 시키지 않는다");
   assert.equal(k.rewards.msgsToday, 1);
   await page.click("text=좋아!");
   assert.equal(await page.isDisabled(".mb-attend"), true, "하루 한 번");
@@ -207,13 +208,13 @@ test("'AI와 아침 인사하기' 미션도 '어떻게 했는지'가 아니라 �
   await page.waitForSelector(".mission-modal.praise", { timeout: 8000 });
   assert.equal(bodies[0].activityId, "morning_greet");
   const k = await saved(page);
-  assert.equal(k.rewards.balance, 12);
+  assert.equal(k.rewards.balance, 13);
   assert.deepEqual(k.rewards.doneToday, ["greet"]);
-  assert.equal(k.rewards.attendance, false, "미션과 출석은 따로다");
+  assert.equal(k.rewards.attendance, true, "미션으로 인사해도 출석까지 된다");
   await page.close();
 });
 
-test("출석: 오늘 대화 횟수를 다 썼으면 AI 없이 기본 인사로 별 +1", async () => {
+test("출석: 오늘 대화 횟수를 다 썼으면 AI 없이 기본 인사로 별을 준다", async () => {
   let calls = 0;
   const { page } = await openApp(browser, seed({ settings: { limitPerDay: 2 }, rewards: { balance: 10, msgsToday: 2 } }), {
     beforeLoad: (p) => p.route("**/api/chat", (r) => { calls++; r.abort(); }),
@@ -224,7 +225,7 @@ test("출석: 오늘 대화 횟수를 다 썼으면 AI 없이 기본 인사로 �
   await page.waitForSelector(".mission-modal.praise", { timeout: 8000 });
   assert.equal(calls, 0);
   const k = await saved(page);
-  assert.equal(k.rewards.balance, 11);
+  assert.equal(k.rewards.balance, 13);
   assert.equal(k.rewards.attendance, true);
   assert.equal(k.rewards.msgsToday, 2);
   await page.close();
@@ -305,7 +306,22 @@ test("미션 확인: 대답에서 속상함(안전 신호)이 나오면 별은 �
   assert.doesNotMatch(text, /\+1 별!/);
   assert.equal(await page.$(".confetti"), null, "속상한 말 위에 폭죽을 띄웠다");
   const k = await saved(page);
-  assert.equal(k.rewards.balance, 11, "별은 준다");
+  assert.equal(k.rewards.balance, 13, "별은 준다");
   assert.equal(k.safety[0].category, "distress");
+  await page.close();
+});
+
+test("아침 인사: 출석은 이미 했고 인사 미션만 남았으면 남은 별만 준다", async () => {
+  const { page } = await openApp(browser, seed({ rewards: { balance: 10, attendance: true } }), {
+    beforeLoad: (p) => p.route("**/api/chat", (r) => r.fulfill({ status: 200, contentType: "text/event-stream", body: sse({ text: "반가워!" }, "[DONE]") })),
+  });
+  await page.locator(".tab-bar .tab").nth(1).click();
+  await page.waitForSelector(".missions", { timeout: 8000 });
+  await page.locator(".mb-item", { hasText: "AI와 아침 인사하기" }).locator(".mb-do").click();
+  await page.fill(".mm-answer input", "안녕!");
+  await page.click("text=알려 주기");
+  await page.waitForSelector(".mission-modal.praise", { timeout: 8000 });
+  assert.match(await page.innerText(".mission-modal.praise"), /\+2 별!/);
+  assert.equal((await saved(page)).rewards.balance, 12);
   await page.close();
 });

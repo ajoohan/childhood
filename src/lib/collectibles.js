@@ -33,6 +33,12 @@ export function reconcileBadges(badges, { rewards, stickers } = {}) {
   return list.filter((id) => id !== "mission1");
 }
 
+// 지금 가진 배지에 새로 달성한 것을 더한다. 더할 것이 없으면 받은 목록을 그대로 돌려준다(다시 그리지 않게).
+export function withEarnedBadges(badges, state) {
+  const add = earnedBadges(state).filter((id) => !badges.includes(id));
+  return add.length ? [...badges, ...add] : badges;
+}
+
 // 현재 상태로 달성한 배지 id 목록
 export function earnedBadges({ profile, histories, rewards, decor, stickers }) {
   const ids = [];
