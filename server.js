@@ -2,6 +2,7 @@ import "dotenv/config";
 import express from "express";
 import Anthropic from "@anthropic-ai/sdk";
 import net from "node:net";
+import { createAlerts, normalizeSlackUrl } from "./alerts.js";
 
 const client = new Anthropic();
 const app = express();
@@ -131,6 +132,13 @@ if (process.env.FEEDBACK_URL && !FEEDBACK_URL) {
   console.error("FEEDBACK_URL 은 https:// 또는 mailto: 로 시작해야 해서 무시합니다.");
 }
 
+// 운영 알림(Slack, 선택). 설정하지 않으면 아무것도 보내지 않는다.
+const ALERTS = createAlerts({ url: normalizeSlackUrl(process.env.SLACK_WEBHOOK_URL) });
+if (process.env.SLACK_WEBHOOK_URL && !ALERTS.enabled) {
+  console.error("SLACK_WEBHOOK_URL 이 https://hooks.slack.com/services/… 모양이 아니라서 알림을 끕니다.");
+}
+if (process.env.SLACK_ALERT_TEST === "1") ALERTS.hello();
+
 const rlRecent = new Map(); // ip -> number[] (윈도 내 타임스탬프)
 const rlDay = new Map(); // ip -> 하루 누적
 let rlCurrentDay = dayKey();
@@ -216,6 +224,7 @@ function chargeDaily(req, res) {
   }
   rlDay.set(ip, dc);
   rlGlobalDay += 1;
+  ALERTS.usage(rlCurrentDay, rlGlobalDay, RL_GLOBAL_PER_DAY);
   return true;
 }
 
@@ -510,6 +519,7 @@ async function classifySafety(text, { failClosed = false, signal, context = [] }
     recordUpstreamError("safety", err);
     return failClosed ? "unavailable" : "safe";
   }
+  ALERTS.ok("safety");
   return classifierCategory(res);
 }
 
@@ -569,7 +579,9 @@ let lastUpstreamError = null;
 const STARTED_AT = new Date().toISOString();
 function recordUpstreamError(where, error) {
   const status = typeof error?.status === "number" ? error.status : null;
-  lastUpstreamError = { where, status, kind: upstreamErrorKind(status), at: new Date().toISOString() };
+  const kind = upstreamErrorKind(status);
+  lastUpstreamError = { where, status, kind, at: new Date().toISOString() };
+  ALERTS.failed(where, kind);
 }
 
 // 상태 확인 — 채팅에 필요한 API 키가 설정돼 있는지, 마지막 상류 오류가 무엇이었는지만 알려 준다.
@@ -580,6 +592,7 @@ app.get("/api/health", (req, res) => {
     chat: !!process.env.ANTHROPIC_API_KEY,
     startedAt: STARTED_AT,
     lastError: lastUpstreamError,
+    alerts: ALERTS.enabled, // Slack 알림이 설정됐는지(주소는 내보내지 않는다)
   });
 });
 
@@ -840,6 +853,8 @@ app.post("/api/chat", rateLimit, handle(async (req, res) => {
     const finalMessage = await answer.pipe((delta) => {
       res.write(`data: ${JSON.stringify({ text: delta })}\n\n`);
     });
+
+    ALERTS.ok("chat");
 
     if (finalMessage.stop_reason === "refusal") {
       // 모델이 답하다가 스스로 멈췄다. 이미 보낸 일부 문장은 화면과 기록에서 지우고 안내 문구로 바꾼다

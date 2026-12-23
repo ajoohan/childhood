@@ -43,4 +43,7 @@ services:
       #   STT_API_KEY   = 음성 인식 API 키 (OpenAI Whisper 호환) → 서버 받아쓰기 켜짐
       #   FEEDBACK_URL  = 의견 받을 주소 (구글 폼 https://... 또는 mailto:...) → 부모 화면에
       #                   "의견 보내기" 링크가 나타남. 비우면 링크가 보이지 않음.
+      #   SLACK_WEBHOOK_URL = 운영 알림을 받을 Slack 웹훅 → 별이가 답을 못 하거나 하루 상한에 가까워지면 알림.
+      #                   주소를 아는 사람은 누구나 글을 올릴 수 있으니 저장소·대화에 적지 않는다.
+      #   SLACK_ALERT_TEST = 1 → 서버가 켜질 때 확인 알림을 한 번 보냄. 받은 뒤에는 지운다.
       #   RL_TZ         = 요청 제한의 하루 기준 시간대 (기본 Asia/Seoul)

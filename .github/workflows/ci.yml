@@ -72,3 +72,19 @@ jobs:
       - run: npm ci
       # 배포되는 코드에 높음 이상 취약점이 있으면 실패
       - run: npm audit --omit=dev --audit-level=high
+
+  # main에 올라간 코드의 검사가 실패하면 Slack으로 알린다. 저장소 비밀값 SLACK_WEBHOOK_URL이 없으면 아무것도 하지 않는다.
+  notify:
+    name: 실패 알림
+    needs: [logic, build, ui, db, audit]
+    if: ${{ failure() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - run: |
+          [ -n "$SLACK_WEBHOOK_URL" ] || { echo "SLACK_WEBHOOK_URL 없음 — 건너뜀"; exit 0; }
+          curl -fsS -m 10 -o /dev/null -H 'Content-Type: application/json' \
+            -d "{\"text\":\"🔴 Childhood: main의 자동 검사가 실패했어요. $RUN_URL\"}" "$SLACK_WEBHOOK_URL"

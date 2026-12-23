@@ -14,6 +14,7 @@ const freePort = () =>
 
 // 시험마다 바꾸는 가짜의 행동
 let fake;
+const slack = []; // 받은 Slack 알림
 const reset = () => {
   fake = { category: "safe", classifyMs: 300, classifyFail: false, drafts: ["초안 첫 문장. ", "초안 둘째."], chatStatus: 200, log: [], chats: [], counts: [], countStatus: 200, count: { allowed: true, limit: null, used: 1 } };
 };
@@ -21,6 +22,10 @@ const upstream = http.createServer(async (req, res) => {
   let raw = "";
   for await (const c of req) raw += c;
   const body = JSON.parse(raw);
+  if (req.url.startsWith("/services/")) {
+    slack.push(body.text);
+    return res.end("ok");
+  }
   if (req.url === "/rest/v1/rpc/count_message") {
     fake.counts.push({ kid: body.kid, auth: req.headers.authorization, key: req.headers.apikey });
     res.writeHead(fake.countStatus, { "Content-Type": "application/json" });
@@ -60,9 +65,9 @@ before(async () => {
   const port = await freePort();
   base = `http://localhost:${port}`;
   // 계정 서버(https만 받는다)로 가는 요청만 가짜로 돌린다
-  const redirect = `const f = globalThis.fetch; globalThis.fetch = (u, o) => f(String(u).replace("https://testproj.supabase.co", "http://127.0.0.1:${upstream.address().port}"), o);`;
+  const redirect = `const f = globalThis.fetch; globalThis.fetch = (u, o) => f(String(u).replace(/^https:..(testproj.supabase.co|hooks.slack.com)/, "http://127.0.0.1:${upstream.address().port}"), o);`;
   proc = spawn("node", ["--import", `data:text/javascript,${encodeURIComponent(redirect)}`, "server.js"], {
-    env: { SUPABASE_URL: "https://testproj.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test1234567890", PATH: process.env.PATH, PORT: String(port), NODE_ENV: "production", ANTHROPIC_API_KEY: "test-key-not-real", ANTHROPIC_BASE_URL: `http://127.0.0.1:${upstream.address().port}`, NO_PROXY: "*", RL_PER_MIN: "100" },
+    env: { SLACK_WEBHOOK_URL: "https://hooks.slack.com/services/T0/B0/xyz", RL_GLOBAL_PER_DAY: "40", SUPABASE_URL: "https://testproj.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test1234567890", PATH: process.env.PATH, PORT: String(port), NODE_ENV: "production", ANTHROPIC_API_KEY: "test-key-not-real", ANTHROPIC_BASE_URL: `http://127.0.0.1:${upstream.address().port}`, NO_PROXY: "*", RL_PER_MIN: "100" },
     stdio: "ignore",
   });
   for (let i = 0; i < 100; i++) {
@@ -145,4 +150,31 @@ test("계정 횟수: 로그인하지 않았으면 계정 서버를 부르지 않
   fake.count = { message: "JWT expired" };
   assert.equal((await chat("안녕", { token: "aa.bb.cc", kid: "../x" })).text.length > 0, true);
   assert.equal(fake.counts[0].kid, "other", "모양이 틀린 아이 id를 그대로 보냈다");
+});
+
+test("운영 알림: 키가 틀리면 바로 알리고, 되풀이하지 않으며, 회복하면 알린다. 아이의 말은 들어가지 않는다", async () => {
+  slack.length = 0;
+  fake.chatStatus = 401;
+  await chat("비밀이야기12345");
+  await chat("비밀이야기12345");
+  await wait(200);
+  assert.equal(slack.length, 1, `같은 문제를 되풀이해 알렸다: ${slack}`);
+  assert.match(slack[0], /ANTHROPIC_API_KEY/);
+  fake.chatStatus = 200;
+  await chat("비밀이야기12345");
+  await wait(200);
+  assert.equal(slack.length, 2);
+  assert.match(slack[1], /다시 잘 돼요/);
+  assert.ok(!slack.join().includes("비밀이야기"), "아이의 말이 Slack으로 나갔다");
+  const h = await (await fetch(base + "/api/health")).text();
+  assert.ok(!h.includes("hooks.slack.com") && h.includes('"alerts":true'));
+});
+
+test("운영 알림: 하루 전체 상한의 80%와 100%에서 한 번씩 알린다", async () => {
+  slack.length = 0;
+  fake.classifyMs = 0;
+  for (let i = 0; i < 40; i++) await chat();
+  await wait(200);
+  assert.deepEqual(slack.map((t) => t.slice(0, 2).trim()), ["⚠️", "⛔"], slack.join("\n"));
+  assert.match(slack[0], /40번 중 32번/);
 });
