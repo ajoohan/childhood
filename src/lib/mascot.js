@@ -1,4 +1,4 @@
-// 표정을 바꿀 수 있는 마스코트 "별이". 홈·채팅 시안의 보라색 고글 로봇(public/img/mascot.png)과 같은 캐릭터를
+// 표정을 바꿀 수 있는 마스코트 "별이". 홈·채팅 시안의 보라색 고글 로봇(public/img/mascot.webp)과 같은 캐릭터를
 // 벡터로 그린 것이다. 감정은 고글 속 불빛 눈과 입으로 보여 준다.
 // expr: happy | excited | wow | thinking | talking | love | wink | sleepy | sad | proud | cool
 export const EXPRESSIONS = [

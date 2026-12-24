@@ -50,7 +50,7 @@
 
 - **2026-12-23부터 이 환경의 `/api/*` 요청은 Cloudflare 봇 확인(429, `cf-mitigated: challenge`)에 막힌다.** 우회하지 않는다. 첫 화면(`/`)은
   열리므로 빌드 해시로 배포를 확인하고, `/api/health`는 사람이 브라우저로 본다.
-- `GET /api/health` → `{ ok, chat, startedAt, lastError }`. `startedAt`은 서버 프로세스 시작 시각. `chat`은 키가 설정됐는지, `lastError`는 마지막 상류 오류의
+- 사람이 볼 때는 `/ops`가 쉽다(같은 정보를 한 문장과 할 일로). `GET /api/health` → `{ ok, chat, startedAt, lastError }`. `startedAt`은 서버 프로세스 시작 시각. `chat`은 키가 설정됐는지, `lastError`는 마지막 상류 오류의
   분류(`auth`=키 잘못됨, `bad_request`=결제/요청, `model_not_found`, `rate_limit`, `overloaded`)만 보여 준다.
 - 채팅이 "별이가 잠깐 딴생각을 했나 봐…"만 돌려주면 서버의 Anthropic 호출이 실패한 것이다. `/api/health`의
   `lastError`로 원인을 가린다.
@@ -127,6 +127,19 @@
 - 켜려면 Render `childhood`의 `SLACK_WEBHOOK_URL`(확인 알림은 `SLACK_ALERT_TEST=1`), CI는 GitHub 저장소 비밀값 `SLACK_WEBHOOK_URL`. 없으면 조용히 꺼져 있다.
 - **웹훅 주소는 비밀번호와 같다.** 저장소·대화·로그에 적지 않는다. 2026-12-23에 대화에 붙여 넣어진 주소는 쓰지 않았고, 폐기하고 새로 만들도록 안내했다.
 - **아이의 말·이름·위기 신호는 Slack으로 보내지 않는다.** 보내는 글은 `alerts.js`의 정해진 문구와 숫자뿐이다.
+
+## 메뉴 이름과 속도 (2026-12-24 "최고의 서비스처럼")
+
+- **이름:** 탭은 홈·미션·말하기·**꾸미기**(예전 콜렉션)·**부모님**. "부모님 화면"(예전 부모 존), "다른 아이로 바꾸기", "내 정보 고치기", "대화 기록".
+  같은 곳을 다른 이름으로 부르지 않는다. 화면에 콜렉션·저널·온보딩·커스텀·비밀번호(→ PIN) 같은 말을 쓰지 않는다(`tests/ui/parent.test.js`). 코드 안의 이름은 그대로다.
+- **부모님 화면은 탭 네 개**(`data-tab=today|missions|kid|settings`). 설정은 따로 된 화면이 아니라 탭 안의 카드(`Settings.jsx`)다. 안에서 아이를 바꾸면 PIN을 다시
+  묻지 않는다(`switchKid(id, { stay: true })`). 홈의 마이크는 말하기로 가고, "+"는 그림 만들기가 켜졌을 때만 보인다.
+- **화면은 `lazyScreen()`으로 나눠 싣는다**(홈·시작·PIN만 처음부터). 새 화면도 이렇게 넣고 `App.jsx`의 `PRELOAD`에 더한다. 배포로 파일이 사라지면 한 번만 새로고침한다.
+- **서비스 워커(`src/sw.template.js` → `dist/sw.js`)** 가 앱·그림을 기억해 두 번째부터는 서버가 자도 바로 열린다. `/api/`·`/ops`는 절대 저장하지 않는다. 새 버전은 시작 화면이면
+  바로, 쓰는 중이면 다음에 열 때 바뀐다. 활동 목록은 localStorage `childhood_activities`(기능 켜짐 여부는 넣지 않음). 화면 테스트는 워커를 막고 `tests/ui/speed.test.js`만 켠다.
+- 그림은 **WebP**로 넣는다(`public/img`, 모두 합쳐 300KB 이하를 테스트가 지킨다). 공유 카드 `og.png`와 앱 아이콘만 PNG.
+- `pages.js`: `/about`(부모님·파트너용 소개), `/ops`(공개 상태), `/ops/usage`(Render의 `OPS_KEY` 12자 이상일 때만, Basic 인증, 10번 틀리면 10분 막힘). 소개에는 실제 기능만 쓴다.
+- **첫 방문의 10초 이상 기다림은 남아 있다**: Render 무료 서버가 자는 탓이라 코드로 없앨 수 없다(유료 플랜·이전은 사용자 결정).
 
 ## 답 속도 (2026-12-23)
 

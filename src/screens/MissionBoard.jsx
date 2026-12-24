@@ -266,7 +266,7 @@ export default function MissionBoard({
       <button className="mb-decor" onClick={onCollection}>
         <span className="mb-decor-emoji">📦</span>
         <span className="mb-decor-body">
-          <b>콜렉션 하러 가기</b>
+          <b>꾸미러 가기</b>
           <small>모은 별로 꾸미고, 스티커를 모아요</small>
         </span>
         <span className="mb-decor-arrow">›</span>
@@ -399,7 +399,7 @@ export default function MissionBoard({
             <p>
               {chestReward.type === "star"
                 ? "보물상자에서 별이 나왔어요! ✨"
-                : "보물상자에서 스티커가 나왔어요! 콜렉션에 담겼어요."}
+                : "보물상자에서 스티커가 나왔어요! 꾸미기의 스티커에 담겼어요."}
             </p>
             <button className="mm-yes wide" onClick={() => setChestReward(null)}>
               좋아!

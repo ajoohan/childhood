@@ -13,7 +13,7 @@ export function normalizeSlackUrl(raw) {
 }
 
 const WHERE = { chat: "별이의 답", safety: "안전 확인" };
-const KIND = {
+export const KIND = {
   auth: "AI 키가 잘못됐어요. Render의 ANTHROPIC_API_KEY를 확인해 주세요.",
   permission: "AI 키에 권한이 없어요. Anthropic 콘솔에서 키를 확인해 주세요.",
   model_not_found: "이 키로 쓸 수 없는 모델이에요. Anthropic 콘솔에서 모델 사용 권한을 확인해 주세요.",

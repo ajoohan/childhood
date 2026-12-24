@@ -3,6 +3,7 @@ import express from "express";
 import Anthropic from "@anthropic-ai/sdk";
 import net from "node:net";
 import { createAlerts, normalizeSlackUrl } from "./alerts.js";
+import { aboutPage, normalizeOpsKey, opsAllowed, opsPage } from "./pages.js";
 
 const client = new Anthropic();
 const app = express();
@@ -45,6 +46,13 @@ app.use((req, res, next) =>
 app.use(
   "/assets",
   express.static("dist/assets", { immutable: true, maxAge: "1y" })
+);
+// 그림은 이름이 그대로여도 바뀔 수 있어 하루만 그냥 쓰고, 그 뒤 일주일은 먼저 보여 주면서 뒤에서 새로 받는다.
+app.use(
+  "/img",
+  express.static("dist/img", {
+    setHeaders: (res) => res.setHeader("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800"),
+  })
 );
 app.use(express.static("dist"));
 
@@ -520,6 +528,7 @@ async function classifySafety(text, { failClosed = false, signal, context = [] }
     return failClosed ? "unavailable" : "safe";
   }
   ALERTS.ok("safety");
+  ops.okAt.safety = new Date().toISOString();
   return classifierCategory(res);
 }
 
@@ -575,12 +584,15 @@ function upstreamErrorKind(status) {
   return "other"; // 상태 코드가 없는 오류(네트워크 등)
 }
 let lastUpstreamError = null;
+// 운영 상태 화면(/ops)에 쓰는 숫자. 시각과 횟수뿐이고, 서버가 다시 켜지면 0부터 센다.
+const ops = { okAt: {}, answered: 0, failed: 0, firstMs: [] };
 // 이 프로세스가 시작된 시각. 환경변수를 바꾼 뒤 서버가 실제로 다시 시작됐는지 확인하는 데 쓴다.
 const STARTED_AT = new Date().toISOString();
 function recordUpstreamError(where, error) {
   const status = typeof error?.status === "number" ? error.status : null;
   const kind = upstreamErrorKind(status);
   lastUpstreamError = { where, status, kind, at: new Date().toISOString() };
+  if (where === "chat") ops.failed += 1;
   ALERTS.failed(where, kind);
 }
 
@@ -594,6 +606,52 @@ app.get("/api/health", (req, res) => {
     lastError: lastUpstreamError,
     alerts: ALERTS.enabled, // Slack 알림이 설정됐는지(주소는 내보내지 않는다)
   });
+});
+
+// 서비스 소개 — 부모·파트너에게 보내는 한 장. 앱을 받지 않고 바로 열린다.
+app.get("/about", (req, res) => {
+  res.setHeader("Cache-Control", "public, max-age=300");
+  res.type("html").send(aboutPage({ activities: Object.values(ACTIVITIES), contact: FEEDBACK_URL }));
+});
+
+// 운영 상태 — 지금 되는지, 안 되면 무엇을 할지. 누구나 볼 수 있는 부분은 /api/health와 같은 정보뿐이고,
+// 사용량은 OPS_KEY(비밀번호)를 물은 뒤에만 보여 준다. 비밀번호를 여러 번 틀리면 잠시 막는다.
+const OPS_KEY = normalizeOpsKey(process.env.OPS_KEY);
+if (process.env.OPS_KEY && !OPS_KEY) console.error("OPS_KEY 가 12자보다 짧아서 쓰지 않습니다.");
+const OPS_TRIES = 10;
+const OPS_WINDOW_MS = 10 * 60_000;
+const opsFails = new Map(); // ip -> number[] (틀린 시각)
+function opsState(detail) {
+  rollRateDay();
+  return {
+    chat: !!process.env.ANTHROPIC_API_KEY,
+    startedAt: STARTED_AT,
+    lastError: lastUpstreamError,
+    okAt: ops.okAt,
+    on: { slack: ALERTS.enabled, feedback: !!FEEDBACK_URL, accounts: !!ACCOUNTS, image: !!IMAGE_API_KEY, stt: !!STT_API_KEY },
+    locked: !!OPS_KEY,
+    ...(detail ? { detail, used: rlGlobalDay, cap: RL_GLOBAL_PER_DAY, answered: ops.answered, failed: ops.failed, firstMs: ops.firstMs } : {}),
+  };
+}
+app.get("/ops", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.type("html").send(opsPage(opsState(false)));
+});
+app.get("/ops/usage", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (!OPS_KEY) return res.redirect("/ops");
+  const ip = ipKey(req.ip);
+  const fails = (opsFails.get(ip) || []).filter((t) => Date.now() - t < OPS_WINDOW_MS);
+  if (fails.length >= OPS_TRIES) return res.status(429).type("text").send("비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요.");
+  const auth = req.get("authorization");
+  if (!opsAllowed(auth, OPS_KEY)) {
+    if (auth) opsFails.set(ip, [...fails, Date.now()]); // 처음 열 때(비밀번호를 아직 안 넣음)는 세지 않는다
+    if (opsFails.size > 1000) opsFails.delete(opsFails.keys().next().value);
+    res.setHeader("WWW-Authenticate", 'Basic realm="Childhood ops", charset="UTF-8"');
+    return res.status(401).type("text").send("운영자 비밀번호가 필요해요.");
+  }
+  opsFails.delete(ip);
+  res.type("html").send(opsPage(opsState(true)));
 });
 
 // Kids Zone 홈/활동 구성 데이터 (카테고리 타일 + 활동 목록)
@@ -792,6 +850,7 @@ app.post("/api/chat", rateLimit, handle(async (req, res) => {
     return res.status(400).json({ error: "잘못된 요청이에요." });
   }
   if (!chargeDaily(req, res)) return;
+  const startedAt = Date.now();
 
   const activityId = activityById(req.body?.activityId);
   const persona = sanitizeProfile(req.body?.profile);
@@ -855,11 +914,19 @@ app.post("/api/chat", rateLimit, handle(async (req, res) => {
   }
 
   try {
+    let first = true;
     const finalMessage = await answer.pipe((delta) => {
+      if (first) {
+        first = false;
+        ops.firstMs.push(Date.now() - startedAt);
+        if (ops.firstMs.length > 200) ops.firstMs.shift();
+      }
       res.write(`data: ${JSON.stringify({ text: delta })}\n\n`);
     });
 
     ALERTS.ok("chat");
+    ops.okAt.chat = new Date().toISOString();
+    ops.answered += 1;
 
     if (finalMessage.stop_reason === "refusal") {
       // 모델이 답하다가 스스로 멈췄다. 이미 보낸 일부 문장은 화면과 기록에서 지우고 안내 문구로 바꾼다

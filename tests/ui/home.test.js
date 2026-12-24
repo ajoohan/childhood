@@ -27,7 +27,7 @@ test("탭: 다섯 개가 순서대로 있고 각 화면이 열린다", async () 
   const { page, errors } = await openApp(browser);
   const labels = await page.$$eval(".tab-bar .tab", (ts) =>
     ts.map((t) => t.textContent.trim()));
-  assert.deepEqual(labels, ["홈", "미션", "말하기", "콜렉션", "부모"]);
+  assert.deepEqual(labels, ["홈", "미션", "말하기", "꾸미기", "부모님"]);
 
   const screens = [null, ".missions", ".voice-mode", ".colhub"];
   for (let i = 1; i < screens.length; i++) {

@@ -79,7 +79,7 @@ test("온보딩: 저장값이 없으면 온보딩이 뜨고, 마치면 홈으로
   await page.close();
 });
 
-test("콜렉션 탭에서 꾸미기 장소 목록이 보인다", async () => {
+test("꾸미기 탭에서 꾸미기 장소 목록이 보인다", async () => {
   const { page, errors } = await openApp(browser);
   await (await page.$$(".tab-bar .tab"))[3].click();
   await page.waitForSelector(".colhub", { timeout: 8000 });
@@ -160,7 +160,7 @@ test("홍보 문구: 시작·가입 화면에 근거 없는 문구가 없고, �
 test("새 아이 추가를 취소하면 원래 아이와 기록으로 돌아가고, 빈 프로필은 남지 않는다", async () => {
   const { page } = await openApp(browser, seed({ rewards: { balance: 27 } }));
   await page.click(".fx-ava");
-  await page.click("text=프로필 바꾸기");
+  await page.click("text=다른 아이로 바꾸기");
   await page.waitForSelector(".kid-item.add", { timeout: 8000 });
   await page.click(".kid-item.add");
   await page.waitForSelector(".ob", { timeout: 8000 });

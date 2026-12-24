@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { HomeSkeleton } from "../components/Skeleton.jsx";
+import { HomeSkeleton, WakeNote } from "../components/Skeleton.jsx";
 import { recommendActivities } from "../lib/data.js";
 import Confetti from "../components/Confetti.jsx";
 import { iEge } from "../lib/josa.js";
@@ -16,12 +16,12 @@ const NEW_IDS = ["learn_hangul", "learn_nature", "learn_science"];
 const QUICK_ROWS = [
   { id: "story_listen", label: "동화책 읽어줘", icon: "icon-book", emoji: "📖" },
   { id: "game_word", label: "낱말 게임 하자!", icon: "icon-word", emoji: "🔤" },
-  { id: "game_fun", label: "재미있는 게임한번 해볼래?", icon: "icon-game", emoji: "🎲" },
+  { id: "game_fun", label: "재미있는 게임 한번 해 볼래?", icon: "icon-game", emoji: "🎲" },
 ];
 
 // 큰 액션 타일 — 시안 라벨/부제 (62:37 / 62:48)
 const TILE = {
-  story: { title: "이야기 하기", desc: "하고 싶은 얘기가 있어요~", icon: "tile-story", emoji: "💬" },
+  story: { title: "이야기하기", desc: "하고 싶은 얘기가 있어요~", icon: "tile-story", emoji: "💬" },
   heart: { title: "마음 나누기", desc: "오늘 기분이 어때?", icon: "tile-heart", emoji: "❤️" },
 };
 
@@ -35,7 +35,7 @@ function Card({ a, wide, onPick }) {
   return (
     <button className={`fx-card ${wide ? "wide" : ""}`} onClick={() => onPick(a)}>
       <span className="fx-card-emoji">{a.emoji}</span>
-      <AssetImg className="fx-card-img" src={`/img/act-${a.id}.png`} />
+      <AssetImg className="fx-card-img" src={`/img/act-${a.id}.webp`} />
       <span className="fx-card-veil" />
       <span className="fx-card-label">{a.title}</span>
     </button>
@@ -57,12 +57,15 @@ export default function KidsHome({
   onPickCategory,
   onPickActivity,
   onParent,
+  onEditProfile,
   onStars,
   onCollection,
+  onVoice,
   onImageMaker,
   onBadges,
   imageEnabled,
   loading = false,
+  waking = false, // 지난번 목록으로 먼저 그렸고, 서버는 아직 깨는 중
   failed = false,
   onRetry,
 }) {
@@ -79,13 +82,13 @@ export default function KidsHome({
     return () => clearTimeout(t);
   }, []);
 
-  // 프로필(아바타) 팝업 메뉴 — 편집·유저 변경·업적·히스토리
+  // 프로필(아바타) 메뉴 — 아이가 자주 쓰는 것부터
   const MENU = [
-    { icon: "✏️", label: "프로필 편집", go: onParent },
-    { icon: "👥", label: "프로필 바꾸기", go: () => setSwitcherOpen(true) },
-    { icon: "🏅", label: "내 배지", go: onBadges },
     { icon: "🕘", label: "대화 기록", go: onCollection },
-    { icon: "🖼️", label: "그림 만들기", go: onImageMaker, pending: !imageEnabled },
+    { icon: "🏅", label: "내 배지", go: onBadges },
+    { icon: "👥", label: "다른 아이로 바꾸기", go: () => setSwitcherOpen(true) },
+    { icon: "✏️", label: "내 정보 고치기", go: onEditProfile, tag: "부모님과" },
+    { icon: "🖼️", label: "그림 만들기", go: onImageMaker, tag: imageEnabled ? null : "준비 중" },
   ];
 
   const byId = (id) => activities.find((a) => a.id === id);
@@ -110,7 +113,7 @@ export default function KidsHome({
             aria-label="프로필 메뉴"
           >
             <span className="fx-ava-emoji">{avatar || "🙂"}</span>
-            <AssetImg className="fx-ava-img" src="/img/avatar-default.png" />
+            <AssetImg className="fx-ava-img" src="/img/avatar-default.webp" />
           </button>
           {menuOpen && (
             <>
@@ -127,7 +130,7 @@ export default function KidsHome({
                   >
                     <span>{m.icon}</span>
                     <span className="hd-menu-label">{m.label}</span>
-                    {m.pending && <span className="hd-menu-tag">준비 중</span>}
+                    {m.tag && <span className="hd-menu-tag">{m.tag}</span>}
                   </button>
                 ))}
               </div>
@@ -144,7 +147,7 @@ export default function KidsHome({
           <span className="fx-star-pill">{stars}</span>
           <span className="fx-star-ic">
             <span className="fx-star-emoji">⭐</span>
-            <AssetImg className="fx-star-img" src="/img/icon-star.png" />
+            <AssetImg className="fx-star-img" src="/img/icon-star.webp" />
           </span>
         </button>
       </header>
@@ -155,7 +158,7 @@ export default function KidsHome({
       <button className="fx-premium" onClick={onParent}>
         <span className="fx-crown">
           <span className="fx-crown-emoji">👑</span>
-          <AssetImg className="fx-crown-img" src="/img/crown.png" />
+          <AssetImg className="fx-crown-img" src="/img/crown.webp" />
         </span>
         <b>프리미엄으로 업그레이드!</b>
         <span className="fx-premium-go">
@@ -169,6 +172,8 @@ export default function KidsHome({
       {/* 활동 목록을 받기 전: 빈 화면 대신 자리 모양(스켈레톤) */}
       {loading && <HomeSkeleton failed={failed} onRetry={onRetry} />}
 
+      {waking && <WakeNote failed={failed} onRetry={onRetry} quiet />}
+
       {/* 큰 타일 2개 */}
       {!loading && (
       <div className="fx-tiles">
@@ -178,7 +183,7 @@ export default function KidsHome({
             <button key={c.id} className="fx-tile" onClick={() => onPickCategory(c)}>
               <span className="fx-tile-ic">
                 <span className="fx-tile-emoji">{t.emoji}</span>
-                <AssetImg className="fx-tile-img" src={`/img/${t.icon}.png`} />
+                <AssetImg className="fx-tile-img" src={`/img/${t.icon}.webp`} />
               </span>
               <b>{t.title || c.title}</b>
               <small>{t.desc || c.desc}</small>
@@ -196,8 +201,8 @@ export default function KidsHome({
           </h2>
           <span className="fx-mascot">
             <span className="fx-mascot-emoji">🤖</span>
-            <AssetImg className="fx-mascot-img" src="/img/mascot.png" />
-            <AssetImg className="fx-mascot-spark" src="/img/mascot-sparkle.png" hideFallback={false} />
+            <AssetImg className="fx-mascot-img" src="/img/mascot.webp" />
+            <AssetImg className="fx-mascot-spark" src="/img/mascot-sparkle.webp" hideFallback={false} />
           </span>
           <div className="fx-row">
             {recommended.map((a) => (
@@ -211,7 +216,7 @@ export default function KidsHome({
       {fresh.length > 0 && (
         <section className="fx-sec">
           <h2 className="fx-sec-hd">
-            <b>새로운 유익한 놀이</b> 가 있어요~
+            <b>새로운 유익한 놀이</b>가 있어요~
           </h2>
           <div className="fx-row">
             {fresh.map((a) => (
@@ -228,7 +233,7 @@ export default function KidsHome({
           <button key={r.id} className="fx-qrow" onClick={() => onPickActivity(r.act)}>
             <span className="fx-qic">
               <span className="fx-qic-emoji">{r.emoji}</span>
-              <AssetImg className="fx-qic-img" src={`/img/${r.icon}.png`} />
+              <AssetImg className="fx-qic-img" src={`/img/${r.icon}.webp`} />
             </span>
             <span className="fx-qlabel">{r.label}</span>
             <svg className="fx-qgo" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -242,23 +247,26 @@ export default function KidsHome({
       {/* 하단 입력 바 — 탭바와 하나의 다크 그라데이션 패널을 이룬다 */}
       {ask && (
         <div className="fx-composer">
-          <button className="fx-cplus" onClick={onImageMaker} aria-label="더보기">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-          </button>
+          {/* 그림 만들기가 꺼져 있으면 숨긴다. 눌러도 "준비 중"만 나오는 단추였다. */}
+          {imageEnabled && (
+            <button className="fx-cplus" onClick={onImageMaker} aria-label="그림 만들기">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+          )}
           <span className="fx-ctext" role="button" tabIndex={0}
             onClick={() => onPickActivity(ask)}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") onPickActivity(ask); }}>
             뭐든지 물어봐요~!
           </span>
-          <button className="fx-cmic" onClick={() => onPickActivity(ask)} aria-label="말하기">
+          <button className="fx-cmic" onClick={onVoice} aria-label="말로 하기">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <rect x="9" y="3" width="6" height="11" rx="3" />
               <path d="M6 11a6 6 0 0 0 12 0M12 17v3" />
             </svg>
           </button>
-          <button className="fx-cai" onClick={() => onPickActivity(ask)} aria-label="물어보기">
+          <button className="fx-cai" onClick={() => onPickActivity(ask)} aria-label="글로 물어보기">
             <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round">
               <path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" />
             </svg>
@@ -268,12 +276,12 @@ export default function KidsHome({
 
       {/* 유저 변경 시트 — 한 기기에서 형제·자매 프로필 전환 */}
       {switcherOpen && (
-        <Dialog onClose={() => setSwitcherOpen(false)} label="프로필 바꾸기" backdropClass="sheet-backdrop" className="sheet">
+        <Dialog onClose={() => setSwitcherOpen(false)} label="다른 아이로 바꾸기" backdropClass="sheet-backdrop" className="sheet">
             <div className="sheet-grip" />
             <div className="sparks-hd">
               <span className="sparks-star">👥</span>
               <div>
-                <b>프로필 바꾸기</b>
+                <b>다른 아이로 바꾸기</b>
                 <small>누가 이야기할까요?</small>
               </div>
             </div>

@@ -78,7 +78,8 @@ export function seed(over = {}) {
 
 // 스플래시를 지나 홈까지 온 페이지를 돌려준다. 콘솔 오류는 errors에 모인다.
 export async function openApp(browser, state = seed(), opts = {}) {
-  const page = await browser.newPage({ viewport: { width: 402, height: 874 } });
+  // 서비스 워커는 막는다: 다른 검사가 가로채는 요청(page.route)과 섞이지 않게. 워커는 speed.test.js가 따로 본다.
+  const page = await browser.newPage({ viewport: { width: 402, height: 874 }, serviceWorkers: "block" });
   // 앱 자체 오류만 모은다. 외부 호스트(폰트 CDN 등) 로딩 실패는 망 환경에
   // 좌우되므로 external에 따로 담고 errors에는 넣지 않는다.
   const errors = [];

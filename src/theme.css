@@ -23,7 +23,7 @@ h1, h2, h3, .voice-status, .space-title { letter-spacing: -0.03em; }
 .missions.mx, .colhub.cu, .activity-list.px, .collection.journal.px, .voice-mode.px, .decor, .splash.px, .ob.px {
   background:
     linear-gradient(155.3deg, rgba(255, 253, 239, 0.84) 0%, rgba(247, 239, 255, 0.84) 100%),
-    url("/img/bg-pattern.png") center top / 400px auto repeat,
+    url("/img/bg-pattern.webp") center top / 400px auto repeat,
     linear-gradient(155.3deg, #FFFDEF 0%, #F7EFFF 100%) !important;
 }
 
@@ -181,3 +181,47 @@ h1, h2, h3, .voice-status, .space-title { letter-spacing: -0.03em; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* ── 부모님 화면: 아이 고르기 · 탭 · 오늘 요약 ── */
+.screen-wait { flex: 1; min-height: 60vh; }
+.guard-screen.px .kid-chips { display: flex; gap: 8px; padding: 12px 16px 0; overflow-x: auto; scrollbar-width: none; flex-shrink: 0; }
+.guard-screen.px .kid-chips::-webkit-scrollbar { display: none; }
+.guard-screen.px .kid-chip {
+  flex: none; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #EDE6F5; background: #fff; color: #5E5080;
+  font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.guard-screen.px .kid-chip.on { border-color: #7C59BA; color: #5B3D94; box-shadow: inset 0 0 0 1px #7C59BA; }
+.guard-screen.px .kid-chip.add { background: transparent; border-style: dashed; border-color: #CFC2E6; color: #6F5B96; }
+.guard-screen.px .guard-tabs { display: flex; padding: 8px 16px 0; border-bottom: 1px solid #E5DCF2; flex-shrink: 0; }
+.guard-screen.px .guard-tabs button {
+  flex: 1; min-height: 48px; border: 0; background: none; font: inherit; font-size: 16px; font-weight: 600; color: #6F6288; cursor: pointer;
+  border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap;
+}
+.guard-screen.px .guard-tabs button.on { color: #5B3D94; font-weight: 800; border-bottom-color: #7C59BA; }
+.guard-screen.px .guard-hint, .guard-screen.px .guard-empty, .guard-screen.px .usage-summary, .guard-screen.px .guard-info li { color: #6F6288 !important; }
+.guard-screen.px .guard-card { flex-shrink: 0; }
+.today-stats { display: grid; grid-template-columns: repeat(3, 1fr); }
+.today-stats > div { text-align: center; }
+.today-stats > div + div { border-left: 1px solid #EDE6F5; }
+.today-stats b { display: flex; align-items: baseline; justify-content: center; gap: 3px; font-size: 30px; line-height: 1.2; font-weight: 800; color: #3A2A5C; font-variant-numeric: tabular-nums; }
+.today-stats b small { font-size: 15px; font-weight: 600; color: #6F6288; }
+.today-stats b .star-ic { width: 18px; height: 18px; align-self: center; }
+.today-stats span { font-size: 14px; color: #6F6288; }
+.limit-bar { height: 10px; margin-top: 18px; border-radius: 9px; background: #EDE6F5; overflow: hidden; }
+.limit-bar i { display: block; height: 100%; border-radius: 9px; background: #7C59BA; }
+.text-link {
+  display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; padding: 0; border: 0; background: none;
+  font: inherit; font-size: 15px; font-weight: 600; color: #6A46AD; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; text-align: left;
+}
+.guard-screen.px .limit-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.guard-screen.px .limit-chips .prof-chip { min-height: 44px; }
+.guard-screen.px .limit-row { justify-content: flex-start; margin-top: 12px; }
+.guard-screen.px .limit-row input { width: 96px; text-align: center; font-size: 17px; }
+.guard-screen.px .sound-row + .sound-row { margin-top: 14px; }
+.guard-screen.px .sound-row small { display: block; font-size: 13px; font-weight: 400; color: #6F6288; }
+.hd-menu .hd-menu-item > .hd-menu-tag { font-size: 13px; white-space: nowrap; }
+.hd-menu { max-width: calc(100vw - 32px); width: max-content; }
+.kids-home.fx > .sk-note { margin: 0 20px 12px; }
+
+/* 좁은 화면에서 스위치가 찌그러지지 않게 */
+.toggle { flex-shrink: 0; }

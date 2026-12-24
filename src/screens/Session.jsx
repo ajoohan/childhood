@@ -15,7 +15,7 @@ function Bubble({ role, children, typing, expr = "happy" }) {
             />
             <img
               className="ava-img3d"
-              src="/img/chat-ai.png"
+              src="/img/chat-ai.webp"
               alt=""
               // 지우지(remove) 않고 숨긴다. React가 관리하는 노드를 지우면, 기록이 40개를 넘어 칸이 밀릴 때
               // React가 그 노드를 다시 지우려다 removeChild 오류로 앱 전체가 멈췄다.

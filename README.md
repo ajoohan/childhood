@@ -15,14 +15,19 @@
   - 💛 마음: 기분 이야기 · 생활습관 도우미
 - **연령 모드 자동 전환** — 생년월로 나이를 계산해 영유아(1–9세)/아동(10–13세)
   모드를 자동 적용하고, 모드에 맞는 활동만 노출
-- **하단 탭 5개** — 홈 · 미션 · 말하기 · 콜렉션 · 부모
-- **미션과 별** — 출석·생활습관 미션을 하면 별이 쌓이고, 콜렉션 꾸미기에 사용.
+- **하단 탭 5개** — 홈 · 미션 · 말하기 · 꾸미기 · 부모님
+- **미션과 별** — 출석·생활습관 미션을 하면 별이 쌓이고, 꾸미기에 사용.
   현금 결제나 상점은 없습니다
-- **콜렉션** — 별로 방을 꾸미고 스티커·배지를 모읍니다
+- **꾸미기** — 별로 방·우주선 같은 장소를 꾸미고 배지를 모읍니다
 - **말하기(음성)** — 브라우저 TTS/STT로 음성 대화, 목소리 3종 선택
 - **멀티 프로필** — 한 기기에서 형제·자매 프로필을 전환 (데이터 분리)
-- **부모 존** — PIN 잠금 뒤 대화 기록·안전 이벤트 열람, 미션 추가,
-  사용 시간 제한, 기록 삭제
+- **부모님 화면** — PIN 잠금 뒤 네 개의 탭: 오늘(대화·미션·별·안전 알림) · 미션(추가) ·
+  아이 정보 · 설정(하루 대화 횟수, PIN, 목소리, 기록 지우기)
+- **빠른 시작** — 화면을 나눠 싣고(코드 분할), 그림은 WebP. 한 번 연 앱은 서비스 워커가 기억해
+  서버가 자고 있어도 바로 열립니다(`src/sw.template.js`)
+- **서비스 소개 `/about`** — 부모님·파트너에게 보낼 한 장 안내
+- **운영 상태 `/ops`** — 지금 별이가 답하는지와 할 일을 한 문장으로. `/ops/usage`(오늘 사용량)는
+  `OPS_KEY`를 정했을 때 비밀번호로 열립니다
 - **어린이 눈높이 대화** — 쉬운 우리말, 짧은 답변 (Claude Opus 4.8)
 - **실시간 스트리밍** — 답변이 타자 치듯 표시됩니다 (SSE)
 - **2단계 안전장치**
@@ -31,9 +36,9 @@
   2. 메인 모델의 시스템 프롬프트가 어린이 보호 원칙을 항상 적용
 - **위기 대응** — 괴롭힘·마음의 어려움 등 위기 신호 감지 시 믿을 수 있는 어른과
   청소년 상담전화 **1388** 안내
-- **데이터 보관** — 프로필·대화 기록·별·콜렉션은 **사용자 기기의 브라우저
+- **데이터 보관** — 프로필·대화 기록·별·꾸민 곳은 **사용자 기기의 브라우저
   저장소(localStorage)에만** 저장되고, 서버에는 보관하지 않습니다.
-  대화는 활동당 최근 40개로 제한되며, 부모 존에서 언제든 지울 수 있습니다.
+  대화는 활동당 최근 40개로 제한되며, 부모님 화면에서 언제든 지울 수 있습니다.
 
 ## 기술 스택
 
@@ -82,7 +87,7 @@ Node 내장 러너(`node --test`)를 씁니다.
 탭 5개와 각 화면 전환, 채팅 진입, 깨진 이미지 없음, OG 메타,
 **부모 PIN이 나갔다 오면 다시 잠기는지**, **하루 제한이 실제로 막는지**,
 손상된 저장값에서도 흰 화면이 아닌지, 미션 완료→별 지급과 저장,
-신규 사용자의 온보딩 진입, 콜렉션 장소 목록.
+신규 사용자의 온보딩 진입, 꾸미기 장소 목록.
 
 화면 테스트는 `devDependencies`의 Playwright를 쓰며, 배포 빌드는
 `npm install --omit=dev`라 브라우저를 내려받지 않습니다.
@@ -127,19 +132,23 @@ docker run -p 3000:3000 -e ANTHROPIC_API_KEY=sk-... childhood
 
 ```
 ├── server.js               # Express + Claude 연동 + 안전 분류 + 활동 정의 + 요청 제한
+├── pages.js                # /about(서비스 소개) · /ops(운영 상태) 화면
+├── alerts.js               # 운영 알림(Slack)
 ├── index.html              # Vite 진입 HTML (OG/트위터 카드 메타 포함)
-├── vite.config.js          # Vite 설정 (dev 프록시, 빌드 outDir=dist)
+├── vite.config.js          # Vite 설정 (dev 프록시, 빌드 outDir=dist, sw.js 생성)
 ├── src/
 │   ├── main.jsx            # React 진입점 (ErrorBoundary로 감쌈)
 │   ├── App.jsx             # 상태·화면 전환·PIN 게이트·멀티 프로필·저장
 │   ├── index.css           # 전체 스타일 (Figma 시안 토큰 포함)
+│   ├── theme.css           # 공통 색·단추·팝업, 부모님 화면
+│   ├── sw.template.js      # 서비스 워커 원본 (빌드 때 dist/sw.js로)
 │   ├── screens/            # Splash / Onboarding / KidsHome / Session / Speak
 │   │                       # MissionBoard / CollectionHub / DecorRoom / StickerBook
 │   │                       # BadgeBook / ImageMaker / ParentZone / Settings 등
 │   ├── components/         # ErrorBoundary / PinGate / Confetti / SparksSheet / GateDialog
 │   └── lib/                # data(활동·SVG) store(로컬 저장) missions collectibles
 │                           # age greeting mascot sfx fx decor useSpeech
-├── public/img/             # Figma 3D 에셋 (카드·아이콘·마스코트) + og.png
+├── public/img/             # 카드·아이콘·마스코트 그림 (WebP)
 ├── dist/                   # 빌드 결과물 (git 제외, 배포 시 생성)
 ├── Dockerfile / render.yaml
 ├── package.json
@@ -167,6 +176,6 @@ docker run -p 3000:3000 -e ANTHROPIC_API_KEY=sk-... childhood
 
 ## 향후 개선 아이디어
 
-- 미션·콜렉션 화면의 Figma 시안 적용 (홈·채팅은 적용 완료)
+- 미션·꾸미기 화면의 Figma 시안 적용 (홈·채팅은 적용 완료)
 - 남은 활동의 카드 이미지 추가 (현재 13종 중 5종만 실사 이미지)
 - 커스텀 도메인 연결 — 연결 시 `index.html`의 `og:url`·`og:image`도 함께 수정

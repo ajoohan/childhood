@@ -20,7 +20,7 @@ test("채팅: 별이 그림이 안 불러와져도, 기록이 40개를 넘어 �
   state.kids.k.histories = { learn_ask: hist };
   const { page, errors } = await openApp(browser, state, {
     beforeLoad: async (p) => {
-      await p.route("**/img/chat-ai.png", (r) => r.fulfill({ status: 404, body: "" }));
+      await p.route("**/img/chat-ai.webp", (r) => r.fulfill({ status: 404, body: "" }));
       await replyWith(p, "새 답");
     },
   });
@@ -231,8 +231,8 @@ test("PIN 재설정 경고: 계산 문제로 연 그 자리에서는 설정으�
   await pinKeys(page, "7777");
   await page.waitForSelector(".pin-alert", { timeout: 8000 });
 
-  await page.click('[aria-label="설정"]');
-  await page.click("text=비밀번호 변경");
+  await page.click('[data-tab="settings"]');
+  await page.click("text=PIN 바꾸기");
   const boxes = await page.$$(".set-pin-edit input");
   await boxes[0].fill("2468");
   await boxes[1].fill("2468");
@@ -243,7 +243,7 @@ test("PIN 재설정 경고: 계산 문제로 연 그 자리에서는 설정으�
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("banjjaktalk_v2")).settings);
   assert.ok(saved.pinResetAt, "계산 문제로 연 사람이 경고를 지웠다");
   assert.equal(saved.pin, "2468", "계산 문제로 연 자리에서 잠금이 풀렸다");
-  await page.click(".back-btn");
+  await page.click('[data-tab="today"]');
   await page.waitForSelector(".pin-alert", { timeout: 8000 });
   await page.close();
 });
@@ -255,7 +255,7 @@ test("새 아이 추가를 취소하면 추가를 시작한 아이(먼저 만든
   state.activeKid = "k2"; // 두 번째로 만든 아이가 지금 아이
   const { page } = await openApp(browser, state);
   await page.click(".fx-ava");
-  await page.click("text=프로필 바꾸기");
+  await page.click("text=다른 아이로 바꾸기");
   await page.waitForSelector(".kid-item.add", { timeout: 8000 });
   await page.click(".kid-item.add");
   await pinKeys(page, "1234");
@@ -278,7 +278,7 @@ test("이 아이의 기록 지우기는 하루 대화 횟수 제한(모든 아�
   await page.click(".tab >> text=부모");
   await pinKeys(page, "1234");
   await page.waitForSelector(".guard-screen", { timeout: 8000 });
-  await page.click('[aria-label="설정"]');
+  await page.click('[data-tab="settings"]');
   let asked = "";
   page.once("dialog", (d) => { asked = d.message(); d.accept(); });
   await page.click("text=이 아이의 기록 지우기");
@@ -333,8 +333,9 @@ test("부모 화면: 아이 이름을 비우고 저장할 수 없다", async () 
   await page.click(".tab >> text=부모");
   await pinKeys(page, "1234");
   await page.waitForSelector(".guard-screen", { timeout: 8000 });
+  await page.click('[data-tab="kid"]');
   await page.fill('.prof-row input[placeholder="아이 이름"]', "   ");
-  await page.click("text=프로필 저장");
+  await page.click(".guard-btn >> text=저장");
   await page.waitForFunction(() => document.body.innerText.includes("이름을 입력해 주세요"), null, { timeout: 4000 });
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("banjjaktalk_v2")).kids.k.profile.name);
   assert.equal(saved, "지안");

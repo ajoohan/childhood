@@ -33,7 +33,7 @@ export default function Splash({ onStart, onParent }) {
           시작하기
         </button>
         <button className="splash-secondary" onClick={onParent}>
-          부모님이신가요? 부모 존 열기
+          부모님 화면 열기
         </button>
       </div>
     </section>

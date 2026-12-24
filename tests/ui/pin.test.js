@@ -18,7 +18,7 @@ function twoKids(over = {}) {
 
 async function openSwitcher(page) {
   await page.click(".fx-ava");
-  await page.click("text=프로필 바꾸기");
+  await page.click("text=다른 아이로 바꾸기");
   await page.waitForSelector(".kid-item", { timeout: 8000 });
 }
 
@@ -114,14 +114,14 @@ test("PIN을 잊어 계산으로 재설정하면 부모 화면에 안내가 남�
   await page.waitForSelector(".pin-alert", { timeout: 8000 });
 
   // 설정에서 PIN을 직접 다시 정하면 안내가 사라진다
-  await page.click('[aria-label="설정"]');
-  await page.click("text=비밀번호 변경");
+  await page.click('[data-tab="settings"]');
+  await page.click("text=PIN 바꾸기");
   const boxes = await page.$$(".set-pin-edit input");
   await boxes[0].fill("2468");
   await boxes[1].fill("2468");
   await page.click(".set-pin-edit >> text=저장");
-  await page.click(".back-btn");
-  await page.waitForSelector(".guard-screen", { timeout: 8000 });
+  await page.click('[data-tab="today"]');
+  await page.waitForSelector(".today-card", { timeout: 8000 });
   assert.equal(!!(await page.$(".pin-alert")), false, "PIN을 다시 정하면 안내가 사라진다");
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem("banjjaktalk_v2")));
   assert.equal(after.settings.pin, "2468");

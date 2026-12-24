@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Icon from "../components/Icon.jsx";
+import Star from "../components/Star.jsx";
 import { SAFETY_LABEL, INTERESTS, AVATARS } from "../lib/data.js";
 import { MISSION_EMOJIS } from "../lib/missions.js";
 import { iGa } from "../lib/josa.js";
@@ -13,7 +14,14 @@ const CUR_YEAR = NOW.getFullYear();
 const BIRTH_YEARS = Array.from({ length: 14 }, (_, i) => CUR_YEAR - 1 - i);
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 
-// Parent Zone — 성인 인증 게이트 뒤. 대시보드·하루 대화 횟수·활동 로그·구독·연령·미션.
+const TABS = [
+  { id: "today", label: "오늘" },
+  { id: "missions", label: "미션" },
+  { id: "kid", label: "아이 정보" },
+  { id: "settings", label: "설정" },
+];
+
+// 부모님 화면 — PIN 뒤. 가장 궁금한 것(오늘 사용·안전 알림)이 첫 탭이고, 하는 일마다 탭을 나눈다.
 export default function ParentZone({
   feedbackUrl = null, // 의견 보내기 주소 (서버 환경변수 FEEDBACK_URL). 없으면 링크를 보이지 않는다.
   usedToday = 0,
@@ -31,7 +39,12 @@ export default function ParentZone({
   onAddMission,
   onRemoveMission,
   onBack,
-  onSettings,
+  tab,
+  onTab,
+  kidList = [],
+  onSwitchKid,
+  onAddKid,
+  settingsPanel = null,
   onSaveProfile,
 }) {
   const [mTitle, setMTitle] = useState("");
@@ -95,7 +108,7 @@ export default function ParentZone({
       avatar: avatarInput,
       interests: picked,
     });
-    setProfSaved("프로필을 저장했어요.");
+    setProfSaved("저장했어요.");
   }
 
   // 대화 기록은 활동마다 최근 것만 남으므로 전체 수는 따로 세어 둔 값을 쓴다(없던 때의 기록은 남은 것으로 센다).
@@ -110,22 +123,38 @@ export default function ParentZone({
     .filter((r) => r.n > 0)
     .sort((x, y) => y.n - x.n);
 
+  const limit = settings.limitPerDay;
+  const news = notices || [];
+
   return (
     <section className="guard-screen px">
       <header className="top-bar">
         <button className="back-btn" onClick={onBack} aria-label="닫기">
           <Icon name="back" />
         </button>
-        <div className="logo">부모 존</div>
-        <button className="settings-btn" onClick={onSettings} aria-label="설정">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-          </svg>
-        </button>
+        <div className="logo">부모님 화면</div>
       </header>
 
-      <div className="guard-scroll">
+      <div className="kid-chips" role="group" aria-label="아이 고르기">
+        {kidList.map((k) => (
+          <button key={k.id} className={`kid-chip ${k.active ? "on" : ""}`} aria-pressed={k.active} onClick={() => !k.active && onSwitchKid(k.id)}>
+            <span>{k.avatar}</span> {k.name || "이름 없음"}
+          </button>
+        ))}
+        <button className="kid-chip add" onClick={onAddKid}>
+          + 아이 추가
+        </button>
+      </div>
+
+      <div className="guard-tabs" role="tablist" aria-label="부모님 화면 메뉴">
+        {TABS.map((t) => (
+          <button key={t.id} role="tab" data-tab={t.id} aria-selected={tab === t.id} className={tab === t.id ? "on" : ""} onClick={() => onTab(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="guard-scroll" role="tabpanel" key={tab}>
         {settings.pinResetAt && (
           <div className="guard-card pin-alert" role="alert">
             <h3>⚠️ PIN이 다시 정해졌어요</h3>
@@ -139,7 +168,7 @@ export default function ParentZone({
           <div className="guard-card pin-alert" role="alert">
             <h3>⚠️ 저장 공간이 부족해요</h3>
             <p className="guard-hint">
-              이 브라우저의 저장 공간이 가득 차서, 별·콜렉션·프로필은 지키고 아이들의 대화 기록은 빼고 저장했어요. 앱을
+              이 브라우저의 저장 공간이 가득 차서, 별·꾸민 곳·프로필은 지키고 아이들의 대화 기록은 빼고 저장했어요. 앱을
               다시 열면 대화 기록이 비어 있어요. 브라우저의 다른 사이트 데이터를 정리하면 다시 저장돼요.
             </p>
           </div>
@@ -153,12 +182,225 @@ export default function ParentZone({
             </p>
           </div>
         )}
-        <div className="guard-card">
-          <h3>🧒 아이 프로필</h3>
+
+        {tab === "today" && (
+          <>
+        <div className="guard-card today-card">
+          <h3>{prof.name ? `${prof.name}의 오늘` : "오늘"}</h3>
+          <div className="today-stats">
+            <div>
+              <b>
+                {usedToday}
+                <small>번</small>
+              </b>
+              <span>별이와 대화</span>
+            </div>
+            <div>
+              <b>
+                {(rewards?.doneToday || []).length}
+                <small>개</small>
+              </b>
+              <span>끝낸 미션</span>
+            </div>
+            <div>
+              <b>
+                {rewards?.earnedToday || 0}
+                <Star />
+              </b>
+              <span>받은 별</span>
+            </div>
+          </div>
+          {limit ? (
+            <div className="limit-bar" role="img" aria-label={`하루 ${limit}번 중 ${usedToday}번 썼어요`}>
+              <i style={{ width: `${Math.min(100, (usedToday / limit) * 100)}%` }} />
+            </div>
+          ) : null}
+          <button className="text-link" onClick={() => onTab("settings")}>
+            {limit
+              ? usedToday >= limit
+                ? `오늘 ${limit}번을 다 썼어요 · 횟수 바꾸기`
+                : `하루 ${limit}번 중 ${limit - usedToday}번 남았어요 · 바꾸기`
+              : "하루 대화 횟수 정하기"}
+          </button>
+        </div>
+
+        <div className={`guard-card ${safety.length ? "alert-card" : ""}`}>
+          <h3>안전 알림</h3>
+          {safety.length === 0 ? (
+            <p className="guard-empty">살펴볼 알림이 없어요. 👍</p>
+          ) : (
+            safety.slice(0, 30).map((ev, i) => {
+              const label = SAFETY_LABEL[ev.category] || {
+                icon: "⚠️",
+                name: "알림",
+                cls: "warn",
+                tip: "",
+              };
+              return (
+                <div key={i} className={`alert-item ${label.cls}`}>
+                  <span className="alert-icon">{label.icon}</span>
+                  <div className="alert-body">
+                    <div className="alert-top">
+                      <b>{label.name}</b>
+                      <span className="alert-time">{fmtTime(ev.t)}</span>
+                    </div>
+                    <div className="alert-meta">
+                      {ev.activityTitle || ev.characterName || "활동"} 중
+                    </div>
+                    <div className="alert-text">"{ev.text || ""}"</div>
+                    {label.tip && <div className="alert-tip">{label.tip}</div>}
+                  </div>
+                </div>
+              );
+            })
+          )}
           <p className="guard-hint">
-            온보딩에서 입력한 이름·나이·관심사예요. AI가 활동 안에서 이 정보를
-            참고해 아이에게 맞춰 줍니다. 언제든 수정할 수 있어요.
+            개인정보를 말하려 하거나, 알맞지 않은 부탁을 하거나, 마음이 힘들어 보이면 여기에 남아요.
           </p>
+        </div>
+
+        {news.length > 0 && (
+          <div className="guard-card">
+            <h3>미션 소식</h3>
+            {news.slice(0, 20).map((n, i) => (
+              <div key={i} className="notice-item">
+                <span className="notice-emoji">{n.emoji || "🎯"}</span>
+                <div className="notice-body">
+                  <b>
+                    {iGa(n.kidName || "아이")} '{n.title}' 미션을 완료했어요!
+                  </b>
+                  <small>
+                    +{n.reward}⭐ · {fmtTime(n.t)}
+                  </small>
+                </div>
+              </div>
+            ))}
+            <button className="guard-btn ghost" onClick={onClearNotices}>
+              모두 지우기
+            </button>
+          </div>
+        )}
+
+        <div className="guard-card">
+          <h3>무엇을 했나요</h3>
+          <p className="usage-summary">
+            지금까지 별이와 <b>{total}</b>번 대화했어요.
+          </p>
+          {rows.length === 0 ? (
+            <p className="guard-hint">활동을 하면 여기에 하나씩 쌓여요.</p>
+          ) : (
+            rows.map(({ a, n, last }) => (
+              <div key={a.id} className="usage-item">
+                <span className="usage-emoji">{a.emoji}</span>
+                <span className="usage-name">{a.title}</span>
+                <span className="usage-count">
+                  {n}번{last ? ` · ${fmtTime(last)}` : ""}
+                </span>
+              </div>
+            ))
+          )}
+          {rows.length > 0 && <p className="guard-hint">활동별 횟수는 이 기기에 남아 있는 최근 대화만 세요.</p>}
+        </div>
+
+        {feedbackUrl && (
+          // 새 탭으로 열고 referrer를 보내지 않는다. 외부 양식에 앱 주소·기록이 딸려 가지 않게 한다.
+          <a
+            className="guard-settings-link"
+            href={feedbackUrl}
+            target={feedbackUrl.startsWith("mailto:") ? undefined : "_blank"}
+            rel="noopener noreferrer"
+          >
+            <span className="gsl-ic">💬</span>
+            <span className="gsl-body">
+              <b>의견 보내기</b>
+              <small>불편한 점이나 바라는 점을 알려 주세요</small>
+            </span>
+            <span className="gsl-arw">›</span>
+          </a>
+        )}
+          </>
+        )}
+
+        {tab === "missions" && (
+          <div className="guard-card">
+            <h3>부모님이 주는 미션</h3>
+            <p className="guard-hint">
+              “장난감 정리하기”처럼 부탁할 일을 미션으로 주세요. 다 하면 별이가 확인하고 별을 줘요.
+            </p>
+            {rewards && (
+              <p className="usage-summary">
+                지금 모은 별 <b>{rewards.balance}</b>개
+              </p>
+            )}
+          {(parentMissions || []).length > 0 &&
+            parentMissions.map((m) => (
+              <div key={m.id} className="mission-row">
+                <span className="mr-emoji">{m.emoji}</span>
+                <span className="mr-title">
+                  {m.title}
+                  {m.notify && <span className="mr-bell" title="완료 시 부모 알림">🔔</span>}
+                </span>
+                <span className="mr-reward">+{m.reward}⭐</span>
+                <button
+                  className="mr-del"
+                  onClick={() => onRemoveMission(m.id)}
+                  aria-label="삭제"
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+
+          <div className="mission-add">
+            <div className="ma-emojis">
+              {MISSION_EMOJIS.map((e) => (
+                <button
+                  key={e}
+                  className={`ma-emoji ${mEmoji === e ? "on" : ""}`}
+                  onClick={() => setMEmoji(e)}
+                >
+                  {e}
+                </button>
+              ))}
+            </div>
+            <div className="ma-row">
+              <input
+                type="text"
+                maxLength={30}
+                placeholder="예: 장난감 정리하기"
+                value={mTitle}
+                onChange={(e) => setMTitle(e.target.value)}
+              />
+              <select value={mReward} onChange={(e) => setMReward(e.target.value)}>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <option key={n} value={n}>
+                    +{n}⭐
+                  </option>
+                ))}
+              </select>
+            </div>
+            <label className="ma-notify">
+              <input
+                type="checkbox"
+                checked={mNotify}
+                onChange={(e) => setMNotify(e.target.checked)}
+              />
+              <span>
+                다 하면 알려 주기 🔔
+                <small>‘오늘’ 탭의 미션 소식에 남아요</small>
+              </span>
+            </label>
+            <button className="guard-btn" onClick={addMission}>
+              미션 추가
+            </button>
+          </div>
+        </div>
+        )}
+
+        {tab === "kid" && (
+        <div className="guard-card">
+          <h3>아이 정보</h3>
+          <p className="guard-hint">별이가 이름·나이·관심사에 맞춰 이야기해요.</p>
           <div className="prof-interests-label">프로필 아바타</div>
           <div className="ava-grid">
             {AVATARS.map((a) => (
@@ -227,13 +469,12 @@ export default function ParentZone({
           {curAge != null && (
             <div className={`mode-preview ${curMode}`}>
               <b>
-                만 {curAge}살 · {MODE_LABEL[curMode].name} 모드(
-                {MODE_LABEL[curMode].range})
+                만 {curAge}살 · {MODE_LABEL[curMode].name} 화면({MODE_LABEL[curMode].range})
               </b>
               <span>
                 {curMode === "young"
-                  ? `만 ${CHILD_MIN}세가 되면 아동 모드로 자동 전환돼요.`
-                  : "아이 스스로 탐구하는 아동 모드예요."}
+                  ? `만 ${CHILD_MIN}살이 되면 아동 화면으로 저절로 바뀌어요.`
+                  : "글로 묻고 스스로 탐구하는 활동이 더 많아요."}
               </span>
             </div>
           )}
@@ -250,244 +491,17 @@ export default function ParentZone({
             ))}
           </div>
           <button className="guard-btn" onClick={saveProfile}>
-            프로필 저장
+            저장
           </button>
-          {profSaved && <p className="guard-hint">{profSaved}</p>}
+          {profSaved && <p className="guard-hint" role="status">{profSaved}</p>}
         </div>
+        )}
 
-        <div className="guard-card">
-          <h3>🎯 미션 관리</h3>
-          <p className="guard-hint">
-            아이에게 줄 미션을 직접 추가해요. "장난감 정리하기"처럼 잔소리 대신
-            AI와의 즐거운 미션으로 바꿔 주세요. 완료하면 아이가 별을 받아요.
-          </p>
-
-          {rewards && (
-            <p className="usage-summary">
-              오늘 획득 <b>{rewards.earnedToday}</b>⭐ · 현재 잔액{" "}
-              <b>{rewards.balance}</b>⭐
-            </p>
-          )}
-
-          {(parentMissions || []).length > 0 &&
-            parentMissions.map((m) => (
-              <div key={m.id} className="mission-row">
-                <span className="mr-emoji">{m.emoji}</span>
-                <span className="mr-title">
-                  {m.title}
-                  {m.notify && <span className="mr-bell" title="완료 시 부모 알림">🔔</span>}
-                </span>
-                <span className="mr-reward">+{m.reward}⭐</span>
-                <button
-                  className="mr-del"
-                  onClick={() => onRemoveMission(m.id)}
-                  aria-label="삭제"
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-
-          <div className="mission-add">
-            <div className="ma-emojis">
-              {MISSION_EMOJIS.map((e) => (
-                <button
-                  key={e}
-                  className={`ma-emoji ${mEmoji === e ? "on" : ""}`}
-                  onClick={() => setMEmoji(e)}
-                >
-                  {e}
-                </button>
-              ))}
-            </div>
-            <div className="ma-row">
-              <input
-                type="text"
-                maxLength={30}
-                placeholder="예: 장난감 정리하기"
-                value={mTitle}
-                onChange={(e) => setMTitle(e.target.value)}
-              />
-              <select value={mReward} onChange={(e) => setMReward(e.target.value)}>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <option key={n} value={n}>
-                    +{n}⭐
-                  </option>
-                ))}
-              </select>
-            </div>
-            <label className="ma-notify">
-              <input
-                type="checkbox"
-                checked={mNotify}
-                onChange={(e) => setMNotify(e.target.checked)}
-              />
-              <span>
-                완료하면 부모에게 알림 🔔
-                <small>앱 푸시 발송은 준비 중 — 지금은 아래 알림함에 쌓여요</small>
-              </span>
-            </label>
-            <button className="guard-btn" onClick={addMission}>
-              미션 추가
-            </button>
-          </div>
-        </div>
-
-        {/* 알림함 — 푸시로 발송될 알림이 쌓이는 곳 (발송 인프라 연결 전 단계) */}
-        <div className="guard-card">
-          <h3>
-            🔔 알림함{" "}
-            <span className="push-pending-tag">푸시 발송 준비 중</span>
-          </h3>
-          <p className="guard-hint">
-            아이가 알림이 켜진 미션을 완료하면 여기에 기록돼요. 앱 푸시 발송은
-            서버 연결 후 제공되며, 그때 이 알림이 부모님 폰으로도 전송됩니다.
-          </p>
-          {(notices || []).length === 0 ? (
-            <p className="guard-empty">아직 알림이 없어요.</p>
-          ) : (
-            <>
-              {notices.slice(0, 20).map((n, i) => (
-                <div key={i} className="notice-item">
-                  <span className="notice-emoji">{n.emoji || "🎯"}</span>
-                  <div className="notice-body">
-                    <b>
-                      {iGa(n.kidName || "아이")} '{n.title}' 미션을 완료했어요!
-                    </b>
-                    <small>
-                      +{n.reward}⭐ · {fmtTime(n.t)}
-                    </small>
-                  </div>
-                </div>
-              ))}
-              <button className="guard-btn ghost" onClick={onClearNotices}>
-                알림함 비우기
-              </button>
-            </>
-          )}
-        </div>
-
-        <div className="guard-card alert-card">
-          <h3>🔔 안전 알림</h3>
-          <p className="guard-hint">
-            아이가 개인정보를 말하려 하거나, 부적절한 요청·마음의 어려움 신호가
-            감지되면 여기에 기록돼요.
-          </p>
-          {safety.length === 0 ? (
-            <p className="guard-empty">아직 특별한 알림이 없어요. 👍</p>
-          ) : (
-            safety.slice(0, 30).map((ev, i) => {
-              const label = SAFETY_LABEL[ev.category] || {
-                icon: "⚠️",
-                name: "알림",
-                cls: "warn",
-                tip: "",
-              };
-              return (
-                <div key={i} className={`alert-item ${label.cls}`}>
-                  <span className="alert-icon">{label.icon}</span>
-                  <div className="alert-body">
-                    <div className="alert-top">
-                      <b>{label.name}</b>
-                      <span className="alert-time">{fmtTime(ev.t)}</span>
-                    </div>
-                    <div className="alert-meta">
-                      {ev.activityTitle || ev.characterName || "활동"} 중
-                    </div>
-                    <div className="alert-text">"{ev.text || ""}"</div>
-                    {label.tip && <div className="alert-tip">{label.tip}</div>}
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        <div className="guard-card">
-          <h3>📊 사용 현황</h3>
-          <p className="usage-summary">
-            오늘 <b>{usedToday}</b>번 · 전체 <b>{total}</b>번 대화했어요.
-          </p>
-          {rows.length > 0 && <p className="guard-hint">활동별 횟수는 이 기기에 남아 있는 최근 대화만 세요.</p>}
-          {rows.length === 0 ? (
-            <p className="guard-hint">아직 활동 기록이 없어요.</p>
-          ) : (
-            rows.map(({ a, n, last }) => (
-              <div key={a.id} className="usage-item">
-                <span className="usage-emoji">{a.emoji}</span>
-                <span className="usage-name">{a.title}</span>
-                <span className="usage-count">
-                  {n}번{last ? ` · ${fmtTime(last)}` : ""}
-                </span>
-              </div>
-            ))
-          )}
-        </div>
-
-        <div className="guard-card">
-          <h3>🧒 자녀 연령 모드</h3>
-          <p className="guard-hint">
-            연령 모드는 아이 생일에 따라 <b>자동으로</b> 정해져요. 만{" "}
-            {CHILD_MIN}세가 되면 영유아 버전에서 아동 버전으로 자연스럽게
-            전환됩니다.
-          </p>
-          <div className="age-switch">
-            {["young", "kid"].map((v) => {
-              const m = MODE_LABEL[v];
-              return (
-                <div
-                  key={v}
-                  className={`age-opt readonly ${settings.ageMode === v ? "on" : ""}`}
-                >
-                  <b>{m.name}</b>
-                  <span>
-                    {m.range} · {m.sub}
-                  </span>
-                  {settings.ageMode === v && <span className="age-now">지금 여기</span>}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="guard-card sub-card">
-          <h3>💳 구독</h3>
-          <p className="sub-lead">광고 없는 부모 구독</p>
-          <p className="guard-hint">
-            지금은 모든 기능이 무료예요. 나중에 유료 구독을 도입하게 되면 결제는
-            항상 부모가, 이 부모 존에서만 이뤄지고 아이 화면에는 결제와 광고가 없어요.
-          </p>
-          <button className="guard-btn" disabled>
-            준비 중 (무료 체험 예정)
-          </button>
-        </div>
-
-        {accountPanel}
-
-        <button className="guard-settings-link" onClick={onSettings}>
-          <span className="gsl-ic">⚙️</span>
-          <span className="gsl-body">
-            <b>설정</b>
-            <small>효과음 · AI 목소리 · 하루 대화 횟수 · 부모 잠금 · 기록 관리</small>
-          </span>
-          <span className="gsl-arw">›</span>
-        </button>
-
-        {feedbackUrl && (
-          // 새 탭으로 열고 referrer를 보내지 않는다. 외부 양식에 앱 주소·기록이 딸려 가지 않게 한다.
-          <a
-            className="guard-settings-link"
-            href={feedbackUrl}
-            target={feedbackUrl.startsWith("mailto:") ? undefined : "_blank"}
-            rel="noopener noreferrer"
-          >
-            <span className="gsl-ic">💬</span>
-            <span className="gsl-body">
-              <b>의견 보내기</b>
-              <small>불편한 점이나 바라는 점을 알려 주세요</small>
-            </span>
-            <span className="gsl-arw">›</span>
-          </a>
+        {tab === "settings" && (
+          <>
+            {accountPanel}
+            {settingsPanel}
+          </>
         )}
       </div>
     </section>

@@ -36,7 +36,7 @@ function sources(dir) {
 }
 
 test("홍보 문구: 화면 코드와 index.html에 근거 없는 문구가 없다", () => {
-  const files = [...sources("src"), "index.html"];
+  const files = [...sources("src"), "index.html", "pages.js"];
   assert.ok(files.length > 10, "검사 대상이 있어야 한다");
   const hits = [];
   for (const f of files) {

@@ -31,9 +31,10 @@ export default class ErrorBoundary extends React.Component {
   // 반복 실패했을 때만 노출한다.
   reset = () => {
     // 아이가 눌러도 PIN까지 한 번에 지워지지 않게 한 번 더 묻는다.
-    if (!window.confirm("모아둔 별·콜렉션·부모 PIN이 모두 사라져요. 정말 처음부터 다시 시작할까요?")) return;
+    if (!window.confirm("모아 둔 별·꾸민 곳·부모 PIN이 모두 사라져요. 정말 처음부터 다시 시작할까요?")) return;
     try {
       localStorage.removeItem("banjjaktalk_v2");
+      localStorage.removeItem("childhood_activities"); // 기억해 둔 활동 목록이 원인일 수도 있다
       localStorage.removeItem("childhood_sync"); // 자동 저장도 멈춘다: 새로 시작한 빈 기록이 계정의 기록을 덮으면 안 된다
       sessionStorage.removeItem("cw_boom");
     } catch {}
@@ -59,10 +60,10 @@ export default class ErrorBoundary extends React.Component {
             <button className="eb-reset" onClick={this.reset}>
               그래도 안 되면 · 처음부터 다시 시작
             </button>
-            <small>처음부터 시작하면 모아둔 별과 콜렉션이 사라져요</small>
+            <small>처음부터 시작하면 모아 둔 별과 꾸민 곳이 사라져요</small>
           </>
         ) : (
-          <small>모아둔 별과 콜렉션은 그대로 있어요 ⭐</small>
+          <small>모아 둔 별과 꾸민 곳은 그대로 있어요 ⭐</small>
         )}
       </div>
     );

@@ -1,15 +1,13 @@
 import { useState } from "react";
-import Icon from "../components/Icon.jsx";
 import { VOICES, VoiceFace } from "./Speak.jsx";
-import { MODE_LABEL } from "../lib/age.js";
 
-// 설정 화면 — 부모 존 안(성인 인증 뒤)에서 앱 환경설정을 모아 관리한다.
-// 효과음 · AI 목소리 · 하루 대화 횟수 · 부모 잠금(PIN) · 앱 정보 · 기록 관리.
+// 부모님 화면의 '설정' 탭. 자주 바꾸는 것부터 놓는다.
+const LIMITS = [10, 20, 30, 50];
+
 export default function Settings({
   settings,
   version,
   kidName,
-  onBack,
   onSetSound,
   onSetNotifyMissions,
   onSaveLimit,
@@ -18,10 +16,9 @@ export default function Settings({
   onClear,
   canRemovePin = true,
 }) {
-  const [limitInput, setLimitInput] = useState(
-    settings.limitPerDay != null ? String(settings.limitPerDay) : ""
-  );
-  const [savedLimit, setSavedLimit] = useState("");
+  const limit = settings.limitPerDay || null;
+  const [custom, setCustom] = useState(!!limit && !LIMITS.includes(limit));
+  const [limitInput, setLimitInput] = useState(limit ? String(limit) : "");
 
   // PIN 관리 상태
   const [pinEdit, setPinEdit] = useState(false);
@@ -29,11 +26,11 @@ export default function Settings({
   const [pin2, setPin2] = useState("");
   const [pinMsg, setPinMsg] = useState("");
 
-  function saveLimit() {
-    const v = limitInput.trim();
-    const val = v ? Math.max(0, parseInt(v, 10) || 0) : null;
-    onSaveLimit(val);
-    setSavedLimit(val ? `하루 ${val}번으로 저장했어요.` : "제한 없음으로 저장했어요.");
+  function saveCustom(v) {
+    const text = v.replace(/\D/g, "").slice(0, 3);
+    setLimitInput(text);
+    const n = parseInt(text, 10);
+    if (n > 0) onSaveLimit(n); // 지우는 중(빈칸)에는 원래 값을 둔다. 제한을 없애려면 "제한 없음"을 누른다.
   }
 
   function savePin() {
@@ -44,14 +41,14 @@ export default function Settings({
       return;
     }
     if (a !== b) {
-      setPinMsg("두 번 입력한 비밀번호가 달라요.");
+      setPinMsg("두 번 넣은 PIN이 달라요.");
       return;
     }
     onSetPin(a);
     setPinEdit(false);
     setPin1("");
     setPin2("");
-    setPinMsg("부모 잠금을 저장했어요.");
+    setPinMsg("새 PIN을 저장했어요.");
   }
 
   function removePin() {
@@ -73,120 +70,50 @@ export default function Settings({
   }
 
   return (
-    <section className="guard-screen px">
-      <header className="top-bar">
-        <button className="back-btn" onClick={onBack} aria-label="뒤로">
-          <Icon name="back" />
-        </button>
-        <div className="logo">설정</div>
-      </header>
-
-      <div className="guard-scroll">
-        {/* 효과음 */}
+    <>
         <div className="guard-card">
-          <h3>🔊 효과음</h3>
-          <label className="sound-row">
-            <span>버튼·성공 효과음</span>
-            <button
-              className={`toggle ${settings.sound ? "on" : ""}`}
-              role="switch"
-              aria-checked={!!settings.sound}
-              onClick={() => onSetSound(!settings.sound)}
-              aria-label="효과음 켜기/끄기"
-            >
-              <span className="toggle-knob" />
+          <h3>하루 대화 횟수</h3>
+          <div className="limit-chips" role="group" aria-label="하루 대화 횟수">
+            {[null, ...LIMITS].map((n) => {
+              const on = !custom && limit === n;
+              return (
+                <button
+                  key={n ?? "none"}
+                  className={`prof-chip ${on ? "on" : ""}`}
+                  aria-pressed={on}
+                  onClick={() => {
+                    setCustom(false);
+                    onSaveLimit(n);
+                  }}
+                >
+                  {n ? `${n}번` : "제한 없음"}
+                </button>
+              );
+            })}
+            <button className={`prof-chip ${custom ? "on" : ""}`} aria-pressed={custom} onClick={() => setCustom(true)}>
+              직접 정하기
             </button>
-          </label>
-          <p className="guard-hint">
-            {settings.sound ? "켜짐 — 아이가 누를 때 부드러운 소리가 나요." : "꺼짐"}
-          </p>
-        </div>
-
-        {/* 부모 알림 */}
-        <div className="guard-card">
-          <h3>
-            🔔 부모 알림 <span className="push-pending-tag">푸시 발송 준비 중</span>
-          </h3>
-          <label className="sound-row">
-            <span>커스텀 미션 완료 알림</span>
-            <button
-              className={`toggle ${settings.notifyMissions ? "on" : ""}`}
-              role="switch"
-              aria-checked={!!settings.notifyMissions}
-              onClick={() => onSetNotifyMissions(!settings.notifyMissions)}
-              aria-label="미션 완료 알림 켜기/끄기"
-            >
-              <span className="toggle-knob" />
-            </button>
-          </label>
-          <p className="guard-hint">
-            {settings.notifyMissions
-              ? "켜짐 — 아이가 알림이 켜진 미션을 완료하면 부모 존 알림함에 기록돼요."
-              : "꺼짐 — 미션 완료 알림을 만들지 않아요."}{" "}
-            폰으로 오는 앱 푸시는 서버 연결 후 제공될 예정이에요.
-          </p>
-        </div>
-
-        {/* AI 목소리 */}
-        <div className="guard-card">
-          <h3>🎙️ AI 목소리</h3>
-          <p className="guard-hint">
-            음성 대화에서 AI 도우미가 사용할 목소리를 골라요.
-          </p>
-          <div className="set-voices">
-            {VOICES.map((v) => (
-              <button
-                key={v.id}
-                className={`voice-opt ${settings.voice === v.id ? "on" : ""}`}
-                onClick={() => onSetVoice(v.id)}
-              >
-                <VoiceFace voice={v} />
-                <span className="vo-body">
-                  <b>{v.name}</b>
-                  <small>{v.desc}</small>
-                </span>
-                <span className={`vo-radio ${settings.voice === v.id ? "on" : ""}`} />
-              </button>
-            ))}
           </div>
-        </div>
-
-        {/* 하루 대화 횟수 */}
-        <div className="guard-card">
-          <h3>⏱️ 하루 대화 횟수</h3>
-          <label className="limit-row">
-            <span>하루 대화 횟수 제한</span>
-            <input
-              type="number"
-              min="0"
-              inputMode="numeric"
-              placeholder="비우면 제한 없음"
-              value={limitInput}
-              onChange={(e) => {
-                setLimitInput(e.target.value);
-                setSavedLimit("");
-              }}
-            />
-          </label>
-          <button className="guard-btn" onClick={saveLimit}>
-            저장
-          </button>
-          {savedLimit && <p className="guard-hint">{savedLimit}</p>}
-        </div>
-
-        {/* 부모 잠금(PIN) */}
-        <div className="guard-card">
-          <h3>🔒 부모 잠금</h3>
-          <p className="guard-hint">
-            부모 존에 들어올 때 쓰는 4자리 비밀번호예요. 설정하면 아이가 혼자
-            들어올 수 없어요.
+          {custom && (
+            <label className="limit-row">
+              <span>하루에</span>
+              <input type="text" inputMode="numeric" placeholder="예: 15" aria-label="하루 대화 횟수(번)" value={limitInput} onChange={(e) => saveCustom(e.target.value)} />
+              <span>번</span>
+            </label>
+          )}
+          <p className="guard-hint" role="status">
+            {limit ? `아이마다 하루 ${limit}번까지 별이와 대화할 수 있어요.` : "횟수를 정하지 않았어요."} 누르면 바로 바뀌어요.
           </p>
+        </div>
 
+        <div className="guard-card">
+          <h3>부모님 PIN</h3>
+          <p className="guard-hint">이 화면을 여는 숫자 4자리예요. 아이가 혼자 들어올 수 없게 지켜요.</p>
           {!pinEdit ? (
             <>
               <div className="set-pin-state">
                 <span className={`set-pin-dot ${settings.pin ? "on" : ""}`} />
-                <b>{settings.pin ? "잠금 사용 중" : "잠금 없음"}</b>
+                <b>{settings.pin ? "PIN으로 잠겨 있어요" : "잠겨 있지 않아요"}</b>
               </div>
               <div className="set-pin-actions">
                 <button
@@ -198,7 +125,7 @@ export default function Settings({
                     setPinMsg("");
                   }}
                 >
-                  {settings.pin ? "비밀번호 변경" : "비밀번호 설정"}
+                  {settings.pin ? "PIN 바꾸기" : "PIN 정하기"}
                 </button>
                 {settings.pin && (
                   <button className="guard-btn ghost" onClick={removePin}>
@@ -210,7 +137,7 @@ export default function Settings({
           ) : (
             <div className="set-pin-edit">
               <label className="prof-row">
-                <span>새 비밀번호</span>
+                <span>새 PIN</span>
                 <input
                   type="password"
                   inputMode="numeric"
@@ -250,39 +177,82 @@ export default function Settings({
           {pinMsg && <p className="guard-hint">{pinMsg}</p>}
         </div>
 
-        {/* 앱 정보 */}
         <div className="guard-card">
-          <h3>ℹ️ 앱 정보</h3>
-          <div className="set-info-row">
-            <span>서비스</span>
-            <b>
-              Childhood · {MODE_LABEL[settings.ageMode]?.name || "영유아"}(
-              {MODE_LABEL[settings.ageMode]?.range || MODE_LABEL.young.range})
-            </b>
+          <h3>별이 목소리</h3>
+          <div className="set-voices">
+            {VOICES.map((v) => (
+              <button
+                key={v.id}
+                className={`voice-opt ${settings.voice === v.id ? "on" : ""}`}
+                onClick={() => onSetVoice(v.id)}
+              >
+                <VoiceFace voice={v} />
+                <span className="vo-body">
+                  <b>{v.name}</b>
+                  <small>{v.desc}</small>
+                </span>
+                <span className={`vo-radio ${settings.voice === v.id ? "on" : ""}`} />
+              </button>
+            ))}
           </div>
-          <div className="set-info-row">
-            <span>버전</span>
-            <b>v{version}</b>
-          </div>
-          <ul className="guard-info">
-            <li>AI는 '도우미 도구'로, 활동 범위 안에서만 상호작용합니다.</li>
-            <li>개방형 자유 대화·역할극, 아이 대면 결제, 광고는 없습니다.</li>
-            <li>메시지는 안전 필터를 거치고, 위기 신호 시 1388을 안내합니다.</li>
-            <li>대화 기록은 서버에 저장하지 않고 이 기기(브라우저)에만 저장돼요. 다만 답변을 만들기 위해 대화 내용이 AI 서비스(Anthropic, 미국)로 전달돼요.</li>
-          </ul>
         </div>
 
-        {/* 기록 관리 */}
         <div className="guard-card">
-          <h3>🗑️ 기록 관리</h3>
-          <p className="guard-hint">
-            지금 선택한 아이의 대화·알림을 지워요. 되돌릴 수 없어요.
-          </p>
+          <h3>소리와 소식</h3>
+          <div className="sound-row">
+            <span>
+              효과음
+              <small>누를 때 나는 소리</small>
+            </span>
+            <button
+              className={`toggle ${settings.sound ? "on" : ""}`}
+              role="switch"
+              aria-checked={!!settings.sound}
+              onClick={() => onSetSound(!settings.sound)}
+              aria-label="효과음"
+            >
+              <span className="toggle-knob" />
+            </button>
+          </div>
+          <div className="sound-row">
+            <span>
+              미션 소식
+              <small>부모님이 준 미션을 다 하면 ‘오늘’ 탭에 남겨요</small>
+            </span>
+            <button
+              className={`toggle ${settings.notifyMissions ? "on" : ""}`}
+              role="switch"
+              aria-checked={!!settings.notifyMissions}
+              onClick={() => onSetNotifyMissions(!settings.notifyMissions)}
+              aria-label="미션 소식"
+            >
+              <span className="toggle-knob" />
+            </button>
+          </div>
+        </div>
+
+        <div className="guard-card">
+          <h3>서비스 안내</h3>
+          <ul className="guard-info">
+            <li>지금은 모든 기능이 무료예요. 나중에 유료 구독이 생기면 결제는 부모님만 할 수 있어요.</li>
+            <li>별이는 사람이 아니라 AI예요. 정해진 활동 안에서만 이야기해요.</li>
+            <li>광고가 없고, 아이 화면에는 결제가 없어요.</li>
+            <li>대화마다 안전을 확인하고, 마음이 힘들어 보이면 청소년 상담전화 1388을 알려 줘요.</li>
+            <li>대화 기록은 서버에 저장하지 않고 이 기기(브라우저)에만 저장돼요. 다만 답변을 만들기 위해 대화 내용이 AI 서비스(Anthropic, 미국)로 전달돼요.</li>
+          </ul>
+          <a className="text-link" href="/about" target="_blank" rel="noopener">
+            서비스 소개 보기
+          </a>
+          <p className="guard-hint">Childhood v{version}</p>
+        </div>
+
+        <div className="guard-card">
+          <h3>기록 지우기</h3>
+          <p className="guard-hint">{kidName || "지금 아이"}의 대화와 알림을 지워요. 되돌릴 수 없어요.</p>
           <button className="guard-btn danger" onClick={clearAll}>
             이 아이의 기록 지우기
           </button>
         </div>
-      </div>
-    </section>
+    </>
   );
 }

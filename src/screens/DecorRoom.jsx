@@ -138,7 +138,7 @@ export default function DecorRoom({
       {!unlocked ? (
         <p className="decor-hint">이전 장소를 완성하면 이곳이 열려요 🔒</p>
       ) : alreadyDone ? (
-        <div className="decor-done">✓ 완성한 콜렉션이에요</div>
+        <div className="decor-done">✓ 다 꾸민 곳이에요</div>
       ) : filled ? (
         <button
           className={`decor-finish ${affordable ? "" : "short"}`}

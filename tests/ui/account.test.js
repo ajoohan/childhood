@@ -20,6 +20,7 @@ async function openParent({ db = newFakeDb(), state = seed({ settings: { pin: "1
   });
   await page.click(".tab >> text=부모");
   await pinKeys(page, "1234");
+  await page.click('[data-tab="settings"]');
   await page.waitForSelector(".guard-screen", { timeout: 8000 });
   return { page, db, errors };
 }
@@ -191,6 +192,7 @@ test("로그아웃은 이 기기의 기록을 그대로 두고, 새로고침해�
   if (start) await start.click();
   await page.click(".tab >> text=부모");
   await pinKeys(page, "1234");
+  await page.click('[data-tab="settings"]');
   await page.waitForSelector(".acct-card .set-info-row >> text=계정에 저장된 기록", { timeout: 15000 });
 
   await page.click(".acct-card >> text=로그아웃");
@@ -281,6 +283,7 @@ test("로그인: '이메일 바꾸기'를 누르면 기억해 둔 코드 단계�
   await hideAndShow(page);
   await page.click(".tab >> text=부모");
   await pinKeys(page, "1234");
+  await page.click('[data-tab="settings"]');
   await page.waitForSelector(".acct-card input[type=email]", { timeout: 15000 });
   assert.equal(!!(await page.$(".acct-card input[inputmode=numeric]")), false);
   await page.close();
@@ -346,6 +349,7 @@ test("로그인된 채로 열었는데 계정 기록을 못 읽으면 '다시 �
   db.failState = 1; // 다음 한 번은 연결이 끊긴 것처럼
   await page.click(".tab >> text=부모");
   await pinKeys(page, "1234");
+  await page.click('[data-tab="settings"]');
   await page.waitForSelector(".acct-card >> text=확인하지 못했어요", { timeout: 15000 });
   assert.equal(await page.locator(".acct-card >> text=이 기기 기록을 계정에 저장").isDisabled(), true);
 
@@ -365,6 +369,7 @@ test("메일의 링크로 들어와도 주소에 실린 로그인 정보는 지�
   if (start) await start.click();
   await page.click(".tab >> text=부모");
   await pinKeys(page, "1234");
+  await page.click('[data-tab="settings"]');
   await page.waitForSelector(".acct-card input[type=email]", { timeout: 15000 }); // 로그인 전 화면
   assert.equal(db.consents.length, 0);
   await page.close();
@@ -400,6 +405,7 @@ test("로그아웃: 서버 요청이 실패해도 이 기기에서는 로그아�
   if (start) await start.click();
   await page.click(".tab >> text=부모");
   await pinKeys(page, "1234");
+  await page.click('[data-tab="settings"]');
   await page.waitForSelector(".acct-card input[type=email]", { timeout: 15000 });
   assert.equal(await page.evaluate(() => localStorage.getItem("childhood_auth")), null, "로그인 정보가 남았다");
   await page.close();
@@ -420,6 +426,7 @@ test("다른 탭에서 로그아웃하고 다른 계정으로 로그인하면, �
     await p.waitForSelector(".kids-home", { timeout: 10000 });
     await p.click(".tab >> text=부모");
     await pinKeys(p, "1234");
+    await p.click('[data-tab="settings"]');
     await p.waitForSelector(".acct-card", { timeout: 15000 });
     return p;
   };
@@ -491,6 +498,7 @@ test("자동 저장: 처음 저장하기 전에는 올리지 않고, 한 번 저
 
   await page.click(".tab >> text=부모");
   await pinKeys(page, "1234");
+  await page.click('[data-tab="settings"]');
   await page.click("text=이 기기 기록을 계정에 저장");
   await page.waitForSelector("text=자동으로 저장돼요", { timeout: 8000 });
   assert.equal(db.saves.length, 1);
@@ -532,6 +540,7 @@ test("자동 저장: 다른 기기가 더 최근에 저장했으면 덮어쓰지
   await setVisible(page, "visible");
   await page.click(".tab >> text=부모");
   await pinKeys(page, "1234");
+  await page.click('[data-tab="settings"]');
   await page.waitForSelector(".acct-card >> text=이 기기 기록으로 덮어쓰기", { timeout: 15000 });
   assert.match(await page.innerText(".acct-card .gate-error"), /다른 기기에서 더 최근에 저장/);
   await page.close();
@@ -637,6 +646,7 @@ test("대화 요청: 로그인한 부모의 아이면 토큰과 아이 id를 붙
   await page.click(".back-btn");
   await page.click(".tab >> text=부모");
   await pinKeys(page, "1234");
+  await page.click('[data-tab="settings"]');
   await login(page);
   await leaveParent(page);
   await say("둘");
@@ -781,12 +791,8 @@ test("자동 저장: 부모가 하루 횟수를 바꾸고 나오면 바로 올�
   await login(page);
   await page.click("text=이 기기 기록을 계정에 저장");
   await page.waitForSelector("text=자동으로 저장돼요", { timeout: 8000 });
-  await page.click(".settings-btn");
-  await page.fill('input[placeholder="비우면 제한 없음"]', "20");
-  await page.locator('input[placeholder="비우면 제한 없음"]').locator("xpath=following::button[1]").click();
-  await page.waitForSelector("text=하루 20번으로 저장했어요");
-  await page.locator(".back-btn:visible").click();
-  await page.waitForSelector(".settings-btn");
+  await page.click(".limit-chips >> text=20번");
+  await page.waitForSelector("text=하루 20번까지");
   await leaveParent(page);
   await page.clock.runFor(100);
   for (let i = 0; i < 30 && db.saves.length < 2; i++) await page.waitForTimeout(100);

@@ -19,6 +19,16 @@ export class ConflictError extends Error {
   }
 }
 
+// 로그인 코드를 요청해 둔 상태인가(AccountPanel이 이 탭에 적어 둔다)
+export const PENDING_KEY = "childhood_acct_pending";
+export function hasPendingLogin() {
+  try {
+    return !!sessionStorage.getItem(PENDING_KEY);
+  } catch {
+    return false;
+  }
+}
+
 const AUTH_KEY = "childhood_auth";
 let cfg = null;
 let clientPromise = null;
@@ -184,3 +194,16 @@ export async function deleteMyAccount() {
   if (error) throw error;
   await c.auth.signOut({ scope: "local" }).catch(() => {});
 }
+
+// 부모에게 보여 줄 오류 문구. 계정 화면(AccountPanel)과 PIN 화면이 함께 쓴다.
+export const MESSAGES = {
+  rate_limit: "메일을 너무 자주 요청했어요. 잠시 뒤에 다시 해 주세요.",
+  bad_code: "코드가 맞지 않거나 만료됐어요. 다시 확인하거나 새 코드를 받아 주세요.",
+  bad_email: "이메일 주소를 다시 확인해 주세요.",
+  too_large: "기록이 너무 커서 계정에 저장할 수 없어요.",
+  network: "연결이 불안정해요. 인터넷을 확인하고 다시 해 주세요.",
+  not_allowed: "지금은 이 이메일로 가입할 수 없어요.",
+  conflict: "다른 기기에서 더 최근에 저장했어요. 계정에서 불러오거나, 이 기기의 기록으로 덮어쓸 수 있어요.",
+  unknown: "잘 안 됐어요. 잠시 뒤에 다시 해 주세요.",
+};
+export const explainAccountError = (e) => MESSAGES[errorKind(e)] || MESSAGES.unknown;

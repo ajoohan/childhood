@@ -32,7 +32,7 @@ export default function Collection({ activities, histories, name, stars, onPick,
     .filter((x) => x.n > 0)
     .sort((x, y) => y.n - x.n);
 
-  const title = name ? `${name}의 저널` : "내 저널";
+  const title = name ? `${name}의 대화 기록` : "내 대화 기록";
 
   return (
     <section className="collection journal px">
@@ -79,7 +79,7 @@ export default function Collection({ activities, histories, name, stars, onPick,
                     }}
                   >
                     <span className="polaroid-emoji">{a.emoji}</span>
-                    <AssetImg className="polaroid-img" src={`/img/act-${a.id}.png`} />
+                    <AssetImg className="polaroid-img" src={`/img/act-${a.id}.webp`} />
                     <span className="polaroid-count">{n}</span>
                   </span>
                   <span className="polaroid-cap">{a.title}</span>
@@ -92,7 +92,7 @@ export default function Collection({ activities, histories, name, stars, onPick,
       </div>
 
       <p className="journal-hint">
-        폴라로이드를 눌러 그 활동을 다시 이어 해요 · 기록 삭제는 부모 존에서
+        사진을 누르면 그 활동을 이어서 할 수 있어요
       </p>
     </section>
   );

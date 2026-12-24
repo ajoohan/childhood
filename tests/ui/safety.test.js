@@ -147,7 +147,7 @@ test("손상된 저장값으로도 앱이 흰 화면이 되지 않는다", async
 // 유저 변경 시트를 열고 "새 아이 추가"를 누른다
 async function tapAddKid(page) {
   await page.click(".fx-ava");
-  await page.click("text=프로필 바꾸기");
+  await page.click("text=다른 아이로 바꾸기");
   await page.waitForSelector(".kid-item.add", { timeout: 8000 });
   await page.click(".kid-item.add");
 }
@@ -344,7 +344,7 @@ test("의견 보내기: 주소가 없으면 링크가 보이지 않는다", asyn
   const page = await parentScreenWith(null);
   await page.waitForTimeout(500);
   assert.equal(!!(await page.$(".guard-settings-link[href]")), false);
-  assert.ok(await page.$("button.guard-settings-link"), "설정 링크는 그대로 있다");
+  assert.ok(await page.$('[data-tab="settings"]'), "설정 탭은 그대로 있다");
   await page.close();
 });
 
@@ -352,10 +352,11 @@ test("부모 화면: 홈과 같은 보라 포인트를 쓴다 (예전 코랄 버
   const page = await parentScreenWith(null);
   const bg = (sel) => page.$eval(sel, (el) => getComputedStyle(el).backgroundColor);
   const PURPLE = "rgb(124, 89, 186)";
+  await page.click('[data-tab="kid"]');
   assert.equal(await bg(".guard-btn:not(.ghost):not(.danger):not([disabled])"), PURPLE, "저장 버튼");
   assert.equal(await bg(".prof-chip.on"), PURPLE, "선택된 관심사");
 
-  await page.click(".settings-btn");
+  await page.click('[data-tab="settings"]');
   await page.waitForSelector(".toggle.on", { timeout: 8000 });
   assert.equal(await bg(".toggle.on"), PURPLE, "켜진 스위치");
   assert.equal(await bg(".voice-opt.on .vo-radio, .voice-opt.on"), "rgb(246, 242, 251)", "선택된 목소리 카드");

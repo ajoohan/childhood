@@ -1,21 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Splash from "./screens/Splash.jsx";
-import Onboarding from "./screens/Onboarding.jsx";
 import KidsHome from "./screens/KidsHome.jsx";
-import ActivityList from "./screens/ActivityList.jsx";
-import Session from "./screens/Session.jsx";
-import Collection from "./screens/Collection.jsx";
-import CollectionHub from "./screens/CollectionHub.jsx";
-import Speak from "./screens/Speak.jsx";
-import ParentZone from "./screens/ParentZone.jsx";
-import Settings from "./screens/Settings.jsx";
 import PinGate from "./components/PinGate.jsx";
 import SparksSheet from "./components/SparksSheet.jsx";
-import MissionBoard from "./screens/MissionBoard.jsx";
-import DecorRoom from "./screens/DecorRoom.jsx";
-import ImageMaker from "./screens/ImageMaker.jsx";
-import BadgeBook from "./screens/BadgeBook.jsx";
-import StickerBook from "./screens/StickerBook.jsx";
+import { lazyScreen } from "./lib/lazyScreen.jsx";
 import { INTERESTS, AVATARS } from "./lib/data.js";
 import { sparkleBurst } from "./lib/fx.js";
 import { sfx, setSfxEnabled } from "./lib/sfx.js";
@@ -37,7 +25,9 @@ import { adaptActivities, ageModeForProfile, computeAge } from "./lib/age.js";
 import {
   accountsEnabled,
   configureAccounts,
+  explainAccountError,
   getSession,
+  hasPendingLogin,
   hasStoredLogin,
   resetEmail,
   scrubAuthHash,
@@ -47,7 +37,25 @@ import {
 import { autoSave, autoSaveOn, writeSync } from "./lib/accountSync.js";
 import { applySnapshot, buildSnapshot } from "./lib/snapshot.js";
 import { setChatIdentity } from "./lib/streamChat.js";
-import AccountPanel, { explainAccountError } from "./screens/AccountPanel.jsx";
+import { readActivities, saveActivities } from "./lib/activityCache.js";
+
+// 첫 화면(시작·홈)만 바로 받고, 나머지 화면은 첫 화면이 뜬 뒤 한가할 때 미리 받아 둔다.
+const Onboarding = lazyScreen(() => import("./screens/Onboarding.jsx"));
+const ActivityList = lazyScreen(() => import("./screens/ActivityList.jsx"));
+const Session = lazyScreen(() => import("./screens/Session.jsx"));
+const Collection = lazyScreen(() => import("./screens/Collection.jsx"));
+const CollectionHub = lazyScreen(() => import("./screens/CollectionHub.jsx"));
+const Speak = lazyScreen(() => import("./screens/Speak.jsx"));
+const MissionBoard = lazyScreen(() => import("./screens/MissionBoard.jsx"));
+const DecorRoom = lazyScreen(() => import("./screens/DecorRoom.jsx"));
+const ImageMaker = lazyScreen(() => import("./screens/ImageMaker.jsx"));
+const BadgeBook = lazyScreen(() => import("./screens/BadgeBook.jsx"));
+const StickerBook = lazyScreen(() => import("./screens/StickerBook.jsx"));
+const ParentZone = lazyScreen(() => import("./screens/ParentZone.jsx"));
+const Settings = lazyScreen(() => import("./screens/Settings.jsx"));
+const AccountPanel = lazyScreen(() => import("./screens/AccountPanel.jsx"));
+// 자주 여는 순서대로. 계정 화면은 켜져 있을 때만 필요하므로 미리 받지 않는다.
+const PRELOAD = [Session, Speak, MissionBoard, ActivityList, CollectionHub, ParentZone, DecorRoom, Settings, Collection, ImageMaker, BadgeBook, StickerBook];
 
 // 메일의 링크로 들어온 경우 주소에 실린 로그인 정보를 쓰지 않고 지운다(로그인은 6자리 코드로만 한다).
 try {
@@ -76,7 +84,8 @@ const emailReset = {
 };
 
 export default function App() {
-  const [data, setData] = useState({ categories: [], activities: [] });
+  // 지난번에 받은 활동 목록으로 바로 시작한다. 서버가 잠에서 깨는 동안(10초 이상)에도 홈이 먼저 보인다.
+  const [data, setData] = useState(readActivities);
   // 활동 목록을 받는 중인가: loading(스켈레톤) | ready | failed(다시 시도). 다시 시도하면 loadTry가 올라간다.
   const [dataStatus, setDataStatus] = useState("loading");
   const [loadTry, setLoadTry] = useState(0);
@@ -108,7 +117,7 @@ export default function App() {
   const [stickers, setStickers] = useState(initKid.stickers);
 
   const [splash, setSplash] = useState(!splashSeen);
-  const [parentView, setParentView] = useState("main"); // main | settings
+  const [parentTab, setParentTab] = useState("today"); // today | missions | kid | settings
   const [pinOpen, setPinOpen] = useState(false);
   const [pinThen, setPinThen] = useState(null); // PIN을 통과한 뒤 할 일 ("addKid") — 없으면 부모 존으로
   const [sparksOpen, setSparksOpen] = useState(false);
@@ -232,11 +241,13 @@ export default function App() {
   }
 
   // 유저 변경 — 현재 아이를 스냅샷으로 저장하고 다른 아이 데이터를 불러온다.
-  function switchKid(id) {
+  // stay: 부모님 화면 안에서 바꾸는 것이면 그대로 머문다(이미 PIN을 통과했다).
+  function switchKid(id, { stay = false } = {}) {
     if (id === activeKid || !kids[id]) return;
     setKids((m) => ({ ...m, [activeKid]: kidSnapshot() }));
     setActiveKid(id);
     loadKidSlices(kids[id]);
+    if (stay) return;
     setGuardUnlocked(false);
     setZone("kids");
     setView({ name: "home" });
@@ -507,6 +518,7 @@ export default function App() {
           if (!alive) return;
           configureAccounts(d?.features?.accounts || null); // 서버에 SUPABASE_* 설정이 없으면 null → 계정 기능 꺼짐
           setData(d);
+          saveActivities(d);
           setDataStatus("ready");
         })
         .catch(() => {
@@ -521,6 +533,24 @@ export default function App() {
       clearTimeout(timer);
     };
   }, [loadTry]);
+  // 첫 화면이 뜬 뒤 한가할 때 나머지 화면을 하나씩 받아 둔다. 눌렀을 때 기다리지 않게.
+  const onboarded = !!profile.onboarded;
+  useEffect(() => {
+    let alive = true;
+    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
+    const t = setTimeout(() => {
+      const queue = onboarded ? [...PRELOAD] : [Onboarding, ...PRELOAD];
+      const next = () => {
+        const screen = alive && queue.shift();
+        if (screen) screen.preload().catch(() => {}).then(() => idle(next));
+      };
+      idle(next);
+    }, 400);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [onboarded]);
   const retryLoad = () => setLoadTry((n) => n + 1);
 
   // 앱이 가려지면(다른 앱으로 전환·화면 끔) 부모 존을 다시 잠근다. 부모가 연 채로 폰을 내려놓으면
@@ -530,13 +560,14 @@ export default function App() {
       if (document.visibilityState !== "hidden") return;
       setGuardUnlocked(false);
       setZone((z) => (z === "parent" ? "kids" : z));
-      setParentView("main");
     };
     document.addEventListener("visibilitychange", onHide);
     return () => document.removeEventListener("visibilitychange", onHide);
   }, []);
 
-  function openParent() {
+  function openParent(tab = "today") {
+    // 메일로 받은 로그인 코드를 넣던 중이었으면 그 자리로 돌아간다
+    setParentTab(hasPendingLogin() ? "settings" : tab);
     if (guardUnlocked) {
       setZone("parent");
       return;
@@ -615,6 +646,7 @@ export default function App() {
       return countOne(r);
     });
 
+  const listKnown = data.activities.length > 0; // 지난번 목록이라도 있으면 홈을 바로 보여 준다
   const openActivity = (a) => setView({ name: "session", activity: a });
   const stars = rewards.balance; // 별 잔액 (미션으로 획득, 꾸미기로 소모)
   const usedToday = rollDay(rewards).msgsToday || 0; // 오늘 보낸 메시지 수
@@ -640,7 +672,7 @@ export default function App() {
   if (splash) {
     return (
       <div className="app">
-        <Splash onStart={dismissSplash} onParent={openParent} />
+        <Splash onStart={dismissSplash} onParent={() => openParent()} />
         {pinGate}
       </div>
     );
@@ -656,6 +688,7 @@ export default function App() {
         : Object.keys(kids).find((id) => id !== activeKid && kids[id]?.profile?.onboarded);
     return (
       <div className="app">
+        <Suspense fallback={<div className="screen-wait" aria-busy="true" />}>
         <Onboarding
           needPin={!settings.pin}
           onDone={completeOnboarding}
@@ -674,6 +707,7 @@ export default function App() {
             window.location.reload();
           }}
         />
+        </Suspense>
       </div>
     );
   }
@@ -687,6 +721,7 @@ export default function App() {
         </div>
       )}
       <div className="screens">
+        <Suspense fallback={<div className="screen-wait" aria-busy="true" />}>
         {zone === "kids" && view.name === "home" && (
           <KidsHome
             categories={data.categories}
@@ -701,13 +736,16 @@ export default function App() {
             onAddKid={requestAddKid}
             onPickCategory={(c) => setView({ name: "list", category: c })}
             onPickActivity={openActivity}
-            onParent={openParent}
+            onParent={() => openParent()}
+            onEditProfile={() => openParent("kid")}
+            onVoice={() => setView({ name: "voice" })}
             onStars={() => setSparksOpen(true)}
             onCollection={() => setView({ name: "history" })}
             onImageMaker={() => setView({ name: "image" })}
             onBadges={() => setView({ name: "badges" })}
             imageEnabled={!!data.features?.image}
-            loading={dataStatus !== "ready"}
+            loading={!listKnown && dataStatus !== "ready"}
+            waking={listKnown && dataStatus !== "ready"}
             failed={dataStatus === "failed"}
             onRetry={retryLoad}
           />
@@ -739,7 +777,7 @@ export default function App() {
         {zone === "kids" && view.name === "history" && (
           <Collection
             activities={data.activities}
-            loading={dataStatus !== "ready"}
+            loading={!listKnown && dataStatus !== "ready"}
             failed={dataStatus === "failed"}
             onRetry={retryLoad}
             histories={histories}
@@ -844,8 +882,14 @@ export default function App() {
           />
         )}
 
-        {zone === "parent" && parentView === "main" && (
+        {zone === "parent" && (
           <ParentZone
+            key={activeKid}
+            tab={parentTab}
+            onTab={setParentTab}
+            kidList={kidList}
+            onSwitchKid={(id) => switchKid(id, { stay: true })}
+            onAddKid={requestAddKid}
             feedbackUrl={data.features?.feedbackUrl || null}
             activities={data.activities}
             histories={histories}
@@ -855,13 +899,36 @@ export default function App() {
             onClearNotices={() => setNotices([])}
             settings={settings}
             storageIssue={storageIssue}
+            settingsPanel={
+              <Settings
+                settings={settings}
+                version={APP_VERSION}
+                kidName={profile.name}
+                onSetSound={(v) => setSettings((s) => ({ ...s, sound: v }))}
+                onSetNotifyMissions={(v) => setSettings((s) => ({ ...s, notifyMissions: v }))}
+                onSaveLimit={(val) => setSettings((s) => ({ ...s, limitPerDay: val }))}
+                onSetVoice={(v) => setSettings((s) => ({ ...s, voice: v }))}
+                onSetPin={(pin) =>
+                  setSettings((s) => ({ ...s, pin, pinResetAt: forgotSession ? s.pinResetAt : null }))
+                }
+                canRemovePin={!forgotSession}
+                onClear={() => {
+                  // 이 아이의 것만 지운다. 하루 대화 횟수 제한은 기기 전체(모든 아이) 설정이라 건드리지 않는다
+                  // (예전에는 한 아이의 기록을 지우면 모든 아이의 제한이 풀렸다).
+                  setHistories({});
+                  setRewards((r) => ({ ...r, msgsTotal: 0 }));
+                  setSafety([]);
+                  setNotices([]); // 확인 문구가 약속한 '알림'도 실제로 지운다
+                }}
+              />
+            }
             accountPanel={
               data.features?.accounts ? (
                 <AccountPanel buildStore={buildStore} />
               ) : null
             }
             profile={profile}
-            rewards={rewards}
+            rewards={rollDay(rewards)}
             parentMissions={parentMissions}
             onAddMission={addParentMission}
             onRemoveMission={removeParentMission}
@@ -870,9 +937,7 @@ export default function App() {
               // PIN 없이 재진입해 기록 열람·설정 변경·PIN 삭제까지 할 수 있다.
               setGuardUnlocked(false);
               setZone("kids");
-              setParentView("main");
             }}
-            onSettings={() => setParentView("settings")}
             onSaveProfile={(patch) =>
               // 생년월이 바뀌면 연령 모드는 useEffect가 자동으로 다시 계산한다.
               setProfile((p) => ({ ...p, ...patch }))
@@ -880,30 +945,7 @@ export default function App() {
           />
         )}
 
-        {zone === "parent" && parentView === "settings" && (
-          <Settings
-            settings={settings}
-            version={APP_VERSION}
-            kidName={profile.name}
-            onBack={() => setParentView("main")}
-            onSetSound={(v) => setSettings((s) => ({ ...s, sound: v }))}
-            onSetNotifyMissions={(v) => setSettings((s) => ({ ...s, notifyMissions: v }))}
-            onSaveLimit={(val) => setSettings((s) => ({ ...s, limitPerDay: val }))}
-            onSetVoice={(v) => setSettings((s) => ({ ...s, voice: v }))}
-            onSetPin={(pin) =>
-              setSettings((s) => ({ ...s, pin, pinResetAt: forgotSession ? s.pinResetAt : null }))
-            }
-            canRemovePin={!forgotSession}
-            onClear={() => {
-              // 이 아이의 것만 지운다. 하루 대화 횟수 제한은 기기 전체(모든 아이) 설정이라 건드리지 않는다
-              // (예전에는 한 아이의 기록을 지우면 모든 아이의 제한이 풀렸다).
-              setHistories({});
-              setRewards((r) => ({ ...r, msgsTotal: 0 }));
-              setSafety([]);
-              setNotices([]); // 확인 문구가 약속한 '알림'도 실제로 지운다
-            }}
-          />
-        )}
+        </Suspense>
       </div>
 
       {showTab && (
@@ -948,15 +990,15 @@ export default function App() {
               <rect x="4" y="6" width="16" height="14" rx="2" />
               <path d="M4 10h16M9 6V4h6v2" />
             </svg>
-            <span>콜렉션</span>
+            <span>꾸미기</span>
           </button>
-          <button className="tab" onClick={openParent}>
+          <button className="tab" onClick={() => openParent()}>
             <svg className="tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="9" cy="8" r="3" />
               <circle cx="17" cy="9" r="2.4" />
               <path d="M3.5 19a5.5 5.5 0 0 1 11 0M14.5 19a4 4 0 0 1 6 0" />
             </svg>
-            <span>부모</span>
+            <span>부모님</span>
           </button>
         </nav>
       )}

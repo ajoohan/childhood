@@ -403,7 +403,7 @@ export default function Onboarding({ onDone, onCancel, needPin = false, accountE
                 },
                 {
                   icon: "🔏",
-                  text: "개인정보 최소 수집, 부모 인증 게이트, 콘텐츠 필터 상시 작동",
+                  text: "꼭 필요한 정보만 받고, 부모님 화면은 PIN으로 잠그고, 대화마다 안전을 확인해요",
                 },
               ].map((c, i) => (
                 <div key={i} className="ob-safe-card">

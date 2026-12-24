@@ -13,6 +13,7 @@ import {
   signOut,
   verifyLoginCode,
 } from "../lib/account.js";
+import { MESSAGES, PENDING_KEY, explainAccountError as say } from "../lib/account.js";
 import { CONSENTS } from "../lib/consentText.js";
 import { applySnapshot, buildSnapshot, isSnapshot, sameSnapshot } from "../lib/snapshot.js";
 import { fmtTime, replaceStore } from "../lib/store.js";
@@ -26,7 +27,6 @@ const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 // 코드를 요청한 뒤의 "코드 입력 단계"를 이 탭에 기억해 둔다. 코드를 보려고 메일 앱으로 가면 앱이 가려져
 // 부모 화면이 다시 잠기고(이 카드도 사라진다) 돌아왔을 때 처음부터 다시 해야 했다 — 새 코드를 받으러 또 메일로 가면
 // 같은 일이 되풀이돼, 휴대폰 한 대로는 로그인을 끝낼 수 없었다. 동의는 코드를 요청할 때 이미 했으므로 버전과 함께 기억한다.
-const PENDING_KEY = "childhood_acct_pending";
 const PENDING_MS = 15 * 60 * 1000;
 const RESEND_SECONDS = 60;
 function readPending() {
@@ -49,18 +49,6 @@ function clearPending() {
   } catch {}
 }
 
-const MESSAGES = {
-  rate_limit: "메일을 너무 자주 요청했어요. 잠시 뒤에 다시 해 주세요.",
-  bad_code: "코드가 맞지 않거나 만료됐어요. 다시 확인하거나 새 코드를 받아 주세요.",
-  bad_email: "이메일 주소를 다시 확인해 주세요.",
-  too_large: "기록이 너무 커서 계정에 저장할 수 없어요.",
-  network: "연결이 불안정해요. 인터넷을 확인하고 다시 해 주세요.",
-  not_allowed: "지금은 이 이메일로 가입할 수 없어요.",
-  conflict: "다른 기기에서 더 최근에 저장했어요. 계정에서 불러오거나, 이 기기의 기록으로 덮어쓸 수 있어요.",
-  unknown: "잘 안 됐어요. 잠시 뒤에 다시 해 주세요.",
-};
-const say = (e) => MESSAGES[errorKind(e)] || MESSAGES.unknown;
-export { say as explainAccountError };
 
 // onStart: 가입 화면에서 쓰는 모드. 저장·삭제 없이 로그인해서 계정의 기록으로 시작한다. onStart({ user, rev, data })
 export default function AccountPanel({ buildStore, onStart }) {
@@ -254,7 +242,7 @@ export default function AccountPanel({ buildStore, onStart }) {
         if (gone.length || (!force && !readSync(session.user.id))) {
           const ok = window.confirm(
             `계정에 저장된 기록(${fmtTime(target.updatedAt)})이 이 기기의 기록으로 바뀌어요.\n` +
-              (gone.length ? `이 기기에 없는 아이(${gone.join(", ")})의 별·콜렉션은 계정에서 사라져요.\n` : "") +
+              (gone.length ? `이 기기에 없는 아이(${gone.join(", ")})의 별·꾸민 곳은 계정에서 사라져요.\n` : "") +
               "계정의 기록을 쓰려면 취소하고 \"계정에서 불러오기\"를 눌러 주세요. 바꿀까요?"
           );
           if (!ok) return;
@@ -300,7 +288,7 @@ export default function AccountPanel({ buildStore, onStart }) {
         .filter(([id, k]) => k?.profile?.onboarded && !latest.data.kids[id])
         .map(([, k]) => String(k.profile.name || "이름 없는 아이"));
       const ok = window.confirm(
-        `이 기기의 아이 프로필·별·콜렉션이 계정에 저장된 기록(${fmtTime(latest.updatedAt)})으로 바뀌어요.\n` +
+        `이 기기의 아이 프로필·별·꾸민 곳이 계정에 저장된 기록(${fmtTime(latest.updatedAt)})으로 바뀌어요.\n` +
           (gone.length ? `계정에 없는 아이(${gone.join(", ")})는 대화 기록까지 이 기기에서 사라져요.\n` : "") +
           "(계정에도 있는 아이의 대화 기록과 부모 PIN은 그대로 남아요.) 불러올까요?"
       );
@@ -372,7 +360,7 @@ export default function AccountPanel({ buildStore, onStart }) {
           <p className="guard-hint">
             {onStart
               ? "다른 기기에서 쓰던 계정의 이메일로 로그인하면, 저장해 둔 아이들의 기록으로 시작해요."
-              : "계정은 선택이에요. 만들면 기기를 바꾸거나 브라우저 기록을 지워도 아이의 별과 콜렉션을 이어 갈 수 있어요. 대화 내용은 계정에 저장하지 않아요."}
+              : "계정은 선택이에요. 만들면 기기를 바꾸거나 브라우저 기록을 지워도 아이의 별과 꾸민 곳을 이어 갈 수 있어요. 대화 내용은 계정에 저장하지 않아요."}
           </p>
           <label className="prof-row">
             <span>보호자 이메일</span>
@@ -533,7 +521,7 @@ export default function AccountPanel({ buildStore, onStart }) {
             </button>
           </div>
           <p className="guard-hint">
-            계정에는 아이 프로필·별·콜렉션과 하루 대화 횟수만 저장돼요. 대화 기록, 안전 알림, 부모 PIN은 이 기기에만 있어요. 새 기기에서는
+            계정에는 아이 프로필·별·꾸민 곳과 하루 대화 횟수만 저장돼요. 대화 기록, 안전 알림, 부모 PIN은 이 기기에만 있어요. 새 기기에서는
             PIN을 다시 정해 주세요.
           </p>
           </>

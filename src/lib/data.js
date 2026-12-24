@@ -1,75 +1,26 @@
 
-// 햇살 가득한 수채화풍 야외 배경 (히어로 배너 공통)
-export const HERO_SCENE = `<svg class="scene-svg" viewBox="0 0 400 250" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#AFE0FF"/><stop offset="0.75" stop-color="#EAF7EE"/></linearGradient>
-    <linearGradient id="grassG" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#CDEA92"/><stop offset="1" stop-color="#8FC94F"/></linearGradient>
-    <filter id="wc" x="-15%" y="-15%" width="130%" height="130%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.012 0.022" numOctaves="3" seed="7" result="n"/>
-      <feDisplacementMap in="SourceGraphic" in2="n" scale="9" xChannelSelector="R" yChannelSelector="G"/>
-      <feGaussianBlur stdDeviation="0.5"/>
-    </filter>
-    <filter id="soft"><feGaussianBlur stdDeviation="1.4"/></filter>
-  </defs>
-  <rect width="400" height="250" fill="url(#sky)"/>
-  <g filter="url(#wc)">
-    <circle cx="336" cy="50" r="50" fill="#FFE08A" opacity="0.35"/>
-    <circle cx="336" cy="50" r="33" fill="#FFE49A"/>
-    <ellipse cx="92" cy="58" rx="36" ry="15" fill="#ffffff" opacity="0.8"/>
-    <ellipse cx="124" cy="50" rx="27" ry="12" fill="#ffffff" opacity="0.8"/>
-    <path d="M0 170 Q110 136 210 168 T400 162 L400 250 L0 250 Z" fill="#B9E084" opacity="0.9"/>
-    <path d="M0 198 Q130 172 250 198 T400 192 L400 250 L0 250 Z" fill="url(#grassG)"/>
-    <rect x="56" y="174" width="8" height="24" rx="3" fill="#9c7a4a"/>
-    <circle cx="60" cy="164" r="25" fill="#7FBE49"/>
-    <circle cx="47" cy="171" r="15" fill="#8FCB58"/>
-    <circle cx="74" cy="171" r="15" fill="#8FCB58"/>
-  </g>
-  <g filter="url(#soft)" opacity="0.5">
-    <ellipse cx="150" cy="215" rx="70" ry="14" fill="#7CB945"/>
-    <ellipse cx="300" cy="225" rx="90" ry="16" fill="#84C24C"/>
-  </g>
-</svg>`;
 
 export const SAFETY_LABEL = {
   personal_info: {
     icon: "🔒",
-    name: "개인정보 공유 시도",
+    name: "개인정보를 말하려 했어요",
     cls: "warn",
     tip: "아이와 함께 개인정보(주소·학교·전화번호 등)를 인터넷에서 말하지 않기로 이야기해 보세요.",
   },
   harmful_request: {
     icon: "🚫",
-    name: "부적절한 요청",
+    name: "알맞지 않은 부탁이에요",
     cls: "warn",
     tip: "아이가 어떤 맥락에서 물었는지 부드럽게 대화해 보세요.",
   },
   distress: {
     icon: "❤️",
-    name: "마음 신호 감지",
+    name: "마음이 힘들어 보여요",
     cls: "danger",
     tip: "아이의 마음을 살펴봐 주세요. 필요하면 청소년 상담전화 1388에 도움을 청할 수 있어요.",
   },
 };
 
-// AI 도우미 "별이" — 친근한 로봇 마스코트 (AI를 '도우미 도구'로 프레이밍)
-export const HELPER = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="별이">
-  <defs><linearGradient id="ga-robot" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#8AD8F7"/><stop offset="1" stop-color="#3EA9E0"/></linearGradient></defs>
-  <line x1="50" y1="22" x2="50" y2="11" stroke="#2E90C8" stroke-width="3"/>
-  <circle cx="50" cy="8" r="4.2" fill="#FFCE4A"/>
-  <rect x="15" y="45" width="8" height="16" rx="4" fill="#3EA9E0"/>
-  <rect x="77" y="45" width="8" height="16" rx="4" fill="#3EA9E0"/>
-  <rect x="34" y="79" width="32" height="17" rx="9" fill="url(#ga-robot)"/>
-  <rect x="22" y="24" width="56" height="52" rx="18" fill="url(#ga-robot)" stroke="#2E90C8" stroke-width="2"/>
-  <rect x="30" y="34" width="40" height="30" rx="12" fill="#EAF7FF"/>
-  <circle cx="42" cy="47" r="5" fill="#2b3a44"/><circle cx="43.6" cy="45.4" r="1.7" fill="#fff"/>
-  <circle cx="58" cy="47" r="5" fill="#2b3a44"/><circle cx="59.6" cy="45.4" r="1.7" fill="#fff"/>
-  <circle cx="34" cy="55" r="3.2" fill="#FF9E9E" opacity="0.75"/>
-  <circle cx="66" cy="55" r="3.2" fill="#FF9E9E" opacity="0.75"/>
-  <path d="M44 56 Q50 61 56 56" fill="none" stroke="#2b3a44" stroke-width="2.6" stroke-linecap="round"/>
-</svg>`;
 
 
 

@@ -23,7 +23,7 @@ export default function ActivityList({ category, activities, ageMode, onBack, on
         {list.map((a) => (
           <button key={a.id} className="act-card" onClick={() => onPick(a)}>
             <span className="act-emoji">{a.emoji}</span>
-            <AssetImg className="act-img" src={`/img/act-${a.id}.png`} />
+            <AssetImg className="act-img" src={`/img/act-${a.id}.webp`} />
             <span className="act-veil" />
             <span className="act-title">{a.title}</span>
           </button>

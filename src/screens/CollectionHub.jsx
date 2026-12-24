@@ -3,7 +3,7 @@ import Star from "../components/Star.jsx";
 import { THEMES, isThemeUnlocked, themePlaceNo } from "../lib/decor.js";
 import { STICKERS } from "../lib/collectibles.js";
 
-// 콜렉션 — '장소' 피드 (홈과 같은 라벤더 톤 · 흰 카드 · 순차 해금)
+// 꾸미기 — '장소' 피드 (홈과 같은 라벤더 톤 · 흰 카드 · 순차 해금)
 // 잠김 → 진행 중(진행바) → 완성(✓ + 보기) 상태가 세로로 이어진다.
 export default function CollectionHub({
   decor,
@@ -19,7 +19,7 @@ export default function CollectionHub({
   return (
     <section className="colhub space cu">
       <header className="space-hd">
-        <b className="space-title">콜렉션</b>
+        <b className="space-title">꾸미기</b>
         <span className="star-badge star3d dark">
           <b>{stars}</b>
           <Star />

@@ -117,9 +117,9 @@ import { existsSync, statSync } from "node:fs";
 
 test("모든 활동에 홈 카드 이미지가 있다 (이미지가 빠지면 이모지로 떨어진다)", () => {
   for (const id of Object.keys(ACTIVITIES)) {
-    const f = `public/img/act-${id}.png`;
+    const f = `public/img/act-${id}.webp`;
     assert.ok(existsSync(f), `${f} 가 없다`);
-    assert.ok(statSync(f).size > 10_000, `${f} 가 비어 있거나 너무 작다`);
+    assert.ok(statSync(f).size > 3_000, `${f} 가 비어 있거나 너무 작다`);
   }
 });
 

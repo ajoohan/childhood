@@ -10,7 +10,8 @@ export function Bone({ className = "", style }) {
 }
 
 // 잠깐(3초) 넘게 걸리면 "깨어나는 중" 안내를 덧붙이고, 끝내 받지 못하면 다시 시도 버튼을 보여 준다.
-export function WakeNote({ failed = false, onRetry }) {
+// quiet: 이미 화면이 보일 때 — 늦어질 때만 안내한다.
+export function WakeNote({ failed = false, onRetry, quiet = false }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setSlow(true), 3000);
@@ -28,6 +29,7 @@ export function WakeNote({ failed = false, onRetry }) {
       </div>
     );
   }
+  if (quiet && !slow) return null;
   return (
     <p className={`sk-note ${slow ? "" : "quiet"}`} role="status">
       {slow ? "별이가 깨어나는 중이에요. 잠깐만 기다려 줘! ⭐" : "불러오는 중이에요…"}

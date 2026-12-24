@@ -21,7 +21,7 @@ const hitsAbove = (page, sel) =>
 
 test("터치 영역: 홈 입력 바와 별 버튼은 눌리는 세로 범위가 44px 이상이다", async () => {
   const { page } = await openApp(browser);
-  for (const sel of [".fx-cplus", ".fx-cmic", ".fx-cai", ".fx-star"]) {
+  for (const sel of [".fx-cmic", ".fx-cai", ".fx-star"]) {
     assert.ok(await hitsAbove(page, sel), `${sel} 터치 영역`);
   }
   await page.close();
@@ -103,10 +103,10 @@ test("팝업: 작은 화면과 가로 화면에서도 탭바에 가리지 않고
   }
 });
 
-test("프로필 바꾸기 창은 화면을 덮고, 바깥을 누르면 닫힌다", async () => {
+test("다른 아이로 바꾸기 창은 화면을 덮고, 바깥을 누르면 닫힌다", async () => {
   const { page } = await openApp(browser, seed());
   await page.click(".fx-ava");
-  await page.click("text=프로필 바꾸기");
+  await page.click("text=다른 아이로 바꾸기");
   const box = await page.$eval(".sheet-backdrop", (e) => { const r = e.getBoundingClientRect(); return [r.top, r.height, innerHeight]; });
   assert.equal(box[0], 0);
   assert.equal(box[1], box[2]);
@@ -161,7 +161,8 @@ test("부모 화면: 전체 대화 수가 오늘보다 적거나 오래된 대�
   await pinKeys(page, "1234");
   await page.waitForSelector(".guard-screen");
   const text = await page.innerText(".guard-screen");
-  assert.match(text, /오늘 2번 · 전체 58번/);
+  assert.match(text, /2\s*번\s*별이와 대화/);
+  assert.match(text, /지금까지 별이와 58번/);
   assert.match(text, /지안이 '양치'/);
   await page.close();
 });
